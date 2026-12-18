@@ -1,4 +1,6 @@
+import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import type { EnvironmentId, PullRequestRef } from "@t3tools/contracts";
+import { T } from "gt-react";
 import { useState } from "react";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
@@ -20,6 +22,7 @@ export function PullRequestChangeBreakdownStat({
   deletions,
   className,
   eager = false,
+  formatCount = formatDiffCount,
 }: {
   environmentId: EnvironmentId;
   reference: PullRequestRef;
@@ -27,6 +30,7 @@ export function PullRequestChangeBreakdownStat({
   deletions: number;
   className: string;
   eager?: boolean;
+  formatCount?: (count: number) => string;
 }) {
   const [requested, setRequested] = useState(eager);
   const query = useEnvironmentQuery(
@@ -45,16 +49,23 @@ export function PullRequestChangeBreakdownStat({
               additions={additions}
               deletions={deletions}
               className={className}
+              formatCount={formatCount}
             />
           </span>
         }
       />
       {breakdown ? (
         <TooltipPopup side="bottom">
-          <ChangeBreakdownGrid breakdown={breakdown} total={{ additions, deletions }} />
+          <ChangeBreakdownGrid
+            breakdown={breakdown}
+            total={{ additions, deletions }}
+            formatCount={formatCount}
+          />
         </TooltipPopup>
       ) : query.isPending ? (
-        <TooltipPopup side="bottom">Loading breakdown</TooltipPopup>
+        <TooltipPopup side="bottom">
+          <T>Loading breakdown</T>
+        </TooltipPopup>
       ) : null}
     </Tooltip>
   );
@@ -65,10 +76,12 @@ export function PullRequestChangeBreakdownStat({
  * details card. It reads on mount, so it costs the host a request only once the card opens.
  */
 export function PullRequestChangeBreakdownRows({
+  formatCount,
   environmentId,
   reference,
   className,
 }: {
+  formatCount: (count: number) => string;
   environmentId: EnvironmentId;
   reference: PullRequestRef;
   className: string;
@@ -79,7 +92,7 @@ export function PullRequestChangeBreakdownRows({
   if (!query.data) return null;
   return (
     <div className={className}>
-      <ChangeBreakdownGrid breakdown={query.data} />
+      <ChangeBreakdownGrid formatCount={formatCount} breakdown={query.data} />
     </div>
   );
 }

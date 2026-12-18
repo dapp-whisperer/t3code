@@ -1,5 +1,6 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import {
+  ProviderDriverKind,
   type CustomModelSetting,
   type ServerProvider,
   type ServerProviderModel,
@@ -7,7 +8,11 @@ import {
 import type { PiSettings } from "../settings.ts";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import {
+  brokenVersionDetail,
+  noCompatibilityPolicy,
+  type ProviderCompatibilityLookup,
+} from "@t3tools/provider-core/server/compatibility";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -61,8 +66,6 @@ const PI_PRESENTATION = {
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
 const PI_RPC_DISCOVERY_TIMEOUT_MS = 30_000;
 const PI_TEXT_GENERATION_DISCOVERY_TIMEOUT_MS = 5_000;
-// Earlier releases persist background set_thinking_level requests as the user's global default.
-export const MINIMUM_PI_VERSION = "0.84.3";
 
 const decodePiAuthCheck = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ reason: Schema.optional(Schema.String) })),
@@ -85,6 +88,8 @@ const PI_E2EE_DEFAULT_MODEL = "venice/e2ee-deepseek-v4-1-flash-1017-abliterated"
 
 interface PiDiscovery extends PiDiscoveredCommands {
   readonly models: ReadonlyArray<ServerProviderModel>;
+  /** Pi default runs Pi's active model, so it offers that model's options. */
+  readonly defaultModelCapabilities: ServerProviderModel["capabilities"];
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
@@ -95,11 +100,14 @@ interface PiDiscovery extends PiDiscoveredCommands {
 function piModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
   discovered: ReadonlyArray<ServerProviderModel> = [],
+  defaultModelCapabilities: ServerProviderModel["capabilities"] = PI_DEFAULT_MODEL.capabilities,
   options?: { readonly hideDefault?: boolean },
 ): ReadonlyArray<ServerProviderModel> {
-  const defaultModel = options?.hideDefault
-    ? { ...PI_DEFAULT_MODEL, hidden: true }
-    : PI_DEFAULT_MODEL;
+  const defaultModel = {
+    ...PI_DEFAULT_MODEL,
+    capabilities: defaultModelCapabilities,
+    ...(options?.hideDefault ? { hidden: true } : {}),
+  };
   return providerModelsFromSettings(
     [defaultModel, ...discovered],
     customModels ?? [],
@@ -300,6 +308,9 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
               ? model
               : { ...model, supportsTextGeneration: false },
           ),
+    defaultModelCapabilities:
+      discoveredModels.find((model) => model.slug === `${activeProvider}/${activeModelId}`)
+        ?.capabilities ?? PI_DEFAULT_MODEL.capabilities,
     slashCommands: withPiBuiltinSlashCommands(slashCommands),
     skills,
     authenticated: discoveredModels.length > 0,
@@ -436,7 +447,7 @@ export const buildInitialPiProviderSnapshot = Effect.fn(
     checkedAt,
     models,
     probe: {
-      installed: true,
+      installed: false,
       version: null,
       status: "warning",
       auth: { status: "unknown" },
@@ -449,6 +460,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   piSettings: PiSettings,
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
+  compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
 ): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = piModelsFromSettings(piSettings.customModels);
@@ -542,12 +554,19 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         version: null,
         status: "error",
         auth: { status: "unknown" },
-        message: `T3 Code could not determine the Pi version. Pi ${MINIMUM_PI_VERSION} or newer is required.`,
+        message: "T3 Code could not determine the Pi version. Update Pi, then refresh its status.",
       },
     });
   }
 
-  if (compareSemverVersions(version, MINIMUM_PI_VERSION) < 0) {
+  // Stop before discovery: releases the policy rates broken persist background
+  // set_thinking_level requests as the user's global default.
+  const broken = brokenVersionDetail({
+    name: "Pi",
+    version,
+    advisory: yield* compatibility(ProviderDriverKind.make("pi"), version),
+  });
+  if (broken !== undefined) {
     return buildServerProvider({
       presentation: PI_PRESENTATION,
       enabled: piSettings.enabled,
@@ -558,7 +577,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         version,
         status: "error",
         auth: { status: "unknown" },
-        message: `Pi ${version} is unsupported. Update to Pi ${MINIMUM_PI_VERSION} or newer.`,
+        message: broken,
       },
     });
   }
@@ -638,9 +657,14 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         model.slug === PI_E2EE_DEFAULT_MODEL ? { ...model, isDefault: true } : model,
       )
     : discovery.models;
-  const models = piModelsFromSettings(piSettings.customModels, discoveredModels, {
-    hideDefault: e2eeOnly && discoveredModels.length > 0,
-  });
+  const models = piModelsFromSettings(
+    piSettings.customModels,
+    discoveredModels,
+    discovery.defaultModelCapabilities,
+    {
+      hideDefault: e2eeOnly && discoveredModels.length > 0,
+    },
+  );
   const message = !discovery.authenticated
     ? "Pi has no usable models. Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent."
     : discovery.unavailableActiveModel === undefined
