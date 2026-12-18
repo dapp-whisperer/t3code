@@ -401,21 +401,21 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "setting-wallpaper",
-    title: "Wallpaper",
+    title: msg("Wallpaper"),
     to: "/settings/appearance",
-    searchTerms: ["background image photo wezterm backdrop wallpaper transparent"],
+    searchTerms: [msg("background image photo wezterm backdrop wallpaper transparent")],
   },
   {
     id: "setting-wallpaper-brightness",
-    title: "Wallpaper brightness",
+    title: msg("Wallpaper brightness"),
     to: "/settings/appearance",
-    searchTerms: ["background dim dark brightness wallpaper"],
+    searchTerms: [msg("background dim dark brightness wallpaper")],
   },
   {
     id: "setting-wallpaper-tint-opacity",
-    title: "Wallpaper tint",
+    title: msg("Wallpaper tint"),
     to: "/settings/appearance",
-    searchTerms: ["background tint overlay colour wallpaper"],
+    searchTerms: [msg("background tint overlay colour wallpaper")],
   },
   {
     id: "diff-color-scheme",

@@ -290,11 +290,11 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("setting-wallpaper")}
-          description="Paint the built-in wallpaper behind the app, like the WezTerm background layers."
+          description={gt`Show the wallpaper behind the app and terminal.`}
           resetAction={
             settings.wallpaperEnabled !== DEFAULT_UNIFIED_SETTINGS.wallpaperEnabled ? (
               <SettingResetButton
-                ariaLabel="Reset wallpaper to default"
+                ariaLabel={gt`Reset wallpaper to default`}
                 onClick={() =>
                   updateSettings({ wallpaperEnabled: DEFAULT_UNIFIED_SETTINGS.wallpaperEnabled })
                 }
@@ -303,7 +303,7 @@ export function AppearanceSettingsPanel() {
           }
           control={
             <Switch
-              aria-label="Wallpaper"
+              aria-label={gt`Wallpaper`}
               checked={settings.wallpaperEnabled}
               onCheckedChange={(checked) => updateSettings({ wallpaperEnabled: Boolean(checked) })}
             />
@@ -312,11 +312,11 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("setting-wallpaper-brightness")}
-          description="How much of the wallpaper shows through. Lower is darker."
+          description={gt`Lower the brightness to darken the wallpaper.`}
           resetAction={
             settings.wallpaperBrightness !== DEFAULT_UNIFIED_SETTINGS.wallpaperBrightness ? (
               <SettingResetButton
-                ariaLabel="Reset wallpaper brightness to default"
+                ariaLabel={gt`Reset wallpaper brightness to default`}
                 onClick={() =>
                   updateSettings({
                     wallpaperBrightness: DEFAULT_UNIFIED_SETTINGS.wallpaperBrightness,
@@ -334,7 +334,7 @@ export function AppearanceSettingsPanel() {
                 {settings.wallpaperBrightness}%
               </output>
               <input
-                aria-label="Wallpaper brightness"
+                aria-label={gt`Wallpaper brightness`}
                 className="settings-slider min-w-0 flex-1"
                 id="wallpaper-brightness"
                 max={MAX_WALLPAPER_BRIGHTNESS}
@@ -360,11 +360,11 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("setting-wallpaper-tint-opacity")}
-          description="Strength of the theme colour laid over the wallpaper."
+          description={gt`Adjust the strength of the color over the wallpaper.`}
           resetAction={
             settings.wallpaperTintOpacity !== DEFAULT_UNIFIED_SETTINGS.wallpaperTintOpacity ? (
               <SettingResetButton
-                ariaLabel="Reset wallpaper tint to default"
+                ariaLabel={gt`Reset wallpaper tint to default`}
                 onClick={() =>
                   updateSettings({
                     wallpaperTintOpacity: DEFAULT_UNIFIED_SETTINGS.wallpaperTintOpacity,
@@ -382,7 +382,7 @@ export function AppearanceSettingsPanel() {
                 {settings.wallpaperTintOpacity}%
               </output>
               <input
-                aria-label="Wallpaper tint"
+                aria-label={gt`Wallpaper tint`}
                 className="settings-slider min-w-0 flex-1"
                 id="wallpaper-tint-opacity"
                 max={MAX_WALLPAPER_TINT_OPACITY}

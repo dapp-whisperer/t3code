@@ -150,17 +150,13 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
         result: Schema.NullOr(Schema.Boolean),
         handler: () =>
           shellEnvironment.discoveryFinished.pipe(
-            Effect.map((known) =>
-              !policyAllows
-                ? false
-                : !known && env.T3CODE_TELEMETRY_ENABLED === undefined
-                  ? null
-                  : !isRelayTracingEnabled(env)
-                    ? false
-                    : known
-                      ? true
-                      : null,
-            ),
+            Effect.map((known) => {
+              if (!policyAllows) return false;
+              // The login shell can supply the opt-in when the desktop launched without it.
+              if (!known && env.T3CODE_TELEMETRY_ENABLED === undefined) return null;
+              if (!isRelayTracingEnabled(env)) return false;
+              return known ? true : null;
+            }),
           ),
       }),
     );
