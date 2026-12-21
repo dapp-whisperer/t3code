@@ -64,10 +64,9 @@ if [[ "$PLATFORM" == win ]]; then
   tar xzf "$resources/wsl-runtime.tar.gz" -C "$root/wsl" --no-same-owner --no-same-permissions
 fi
 find "$root" \( -iname '.env*' -o -iname '*.key' -o -iname '*.p12' -o -iname '*.p8' -o -iname '*.sqlite*' \) -print -quit >"$tmp/sensitive"
-if [[ -s "$tmp/sensitive" ]] ||
-  ! "$RUNNER_TEMP/gitleaks" dir --config .github/t4-gitleaks.toml --redact --no-banner \
-    --ignore-gitleaks-allow "$root" >/dev/null; then
-  evidence gitleaks-package blocked "Credential check failed"
+count=$(bash .github/actions/t4-gitleaks/check.sh dir "$root")
+if [[ -s "$tmp/sensitive" || "$count" != 0 ]]; then
+  evidence gitleaks-package blocked "$count unreviewed matches or unexpected files"
   exit 1
 fi
 evidence gitleaks-package pass "Unpacked $PLATFORM payload checked"

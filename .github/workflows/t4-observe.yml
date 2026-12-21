@@ -111,21 +111,7 @@ jobs:
         env:
           LANGUAGE: ${{ matrix.language }}
           COMPLETE: ${{ job.status }}
-        run: |
-          set -euo pipefail
-          status=error
-          summary="Missing analysis"
-          if [[ "$COMPLETE" == success ]] && count=$(jq -se '
-            if length > 0 and all(.[]; (.runs | length) > 0 and all(.runs[];
-              .tool.driver.name == "CodeQL" and (.results | type == "array")))
-            then [.[] | .runs[].results[]] | length else error("Missing analysis") end
-          ' "$RUNNER_TEMP"/results/*.sarif 2>/dev/null); then
-            summary="$count findings"
-            status=pass
-            if ((count > 0)); then status=blocked; fi
-          fi
-          echo "T4_EVIDENCE $(jq -cn --arg tool "CodeQL-$LANGUAGE" --arg status "$status" --arg summary "$summary" '{schema:1,$tool,$status,$summary}')"
-          test "$status" = pass
+        run: bash .github/scripts/t4-codeql.sh
 
   live:
     # Findings in a shipped version must not prevent building its replacement.

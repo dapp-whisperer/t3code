@@ -25,12 +25,9 @@ case "$tool" in
   gitleaks)
     mkdir "$dir/source"
     git archive HEAD -- . ':(exclude).repos/' | tar -xC "$dir/source"
-    scan "$RUNNER_TEMP/gitleaks" dir --config .github/t4-gitleaks.toml --redact --no-banner \
-      --ignore-gitleaks-allow --exit-code 1 --report-format json --report-path "$dir/leaks" "$dir/source"
-    count=$(jq -er 'if type=="array" then length else error("invalid") end' "$dir/leaks")
-    summary="$count potential leaks"
-    if ((count)); then status=blocked; exit 1; fi
-    [[ "$result" == 0 ]]
+    count=$(bash .github/actions/t4-gitleaks/check.sh dir "$dir/source")
+    summary="$count unreviewed matches"
+    if [[ "$count" != 0 ]]; then status=blocked; exit 1; fi
     ;;
   pnpm|pnpm-production)
     flags=()

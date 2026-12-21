@@ -120,7 +120,8 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor "$BASE" HEAD
           scanner=("$RUNNER_TEMP/gitleaks" --config .github/t4-gitleaks.toml --redact --no-banner --ignore-gitleaks-allow)
-          "${scanner[@]}" git --log-opts="--first-parent --diff-merges=first-parent $BASE..HEAD"
+          count=$(bash .github/actions/t4-gitleaks/check.sh git --log-opts="--first-parent --diff-merges=first-parent $BASE..HEAD")
+          test "$count" = 0
           "${scanner[@]}" dir notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - if: steps.plan.outputs.version

@@ -17,3 +17,19 @@ condition = "AND"
 paths = ['''/ElectronManagedAuthShell-[\w-]+\.js$''']
 regexTarget = "match"
 regexes = ['''^amplitudeApiKey:`[0-9a-f]{32}`$''']
+
+[[allowlists]]
+description = "Claude message IDs in the two recorded auto-mode transcripts"
+condition = "AND"
+paths = [
+  '''(^|/)apps/server/testkit/fixtures/claude_auto_mode(_unavailable)?/claude_transcript\.ndjson$''',
+]
+regexTarget = "match"
+regexes = ['''^api_message_id":"msg_[a-zA-Z0-9]{24}"[,}]$''']
+
+[[allowlists]]
+description = "Generated translation IDs matched after the preceding translated string"
+condition = "AND"
+paths = ['''(^|/)apps/(mobile|web)/src/i18n/translations/[a-zA-Z-]+\.json$''']
+regexTarget = "match"
+regexes = ['''^[^\r\n]+",\r?\n  "[a-zA-Z0-9]{16}"$''']
