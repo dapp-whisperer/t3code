@@ -1,0 +1,108 @@
+name: T4 security observation
+on:
+  push:
+    branches: [fork]
+  schedule:
+    - cron: "12 */6 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  observer-tests:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: native/t4-rollouts
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: native/t4-rollouts
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked
+
+  source:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/t4-gitleaks
+      - uses: ./.github/actions/t4-scanners
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+      - uses: ./.github/actions/t4-source
+      - name: Record missing coverage
+        if: failure()
+        run: echo 'T4_EVIDENCE {"schema":1,"tool":"source","status":"blocked","summary":"Check setup and individual scans"}'
+
+  codeql:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, rust]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: github/codeql-action/init@85fbd84f16fa50e45d9220231f4d97196476e3bf
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@85fbd84f16fa50e45d9220231f4d97196476e3bf
+        with:
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/results
+      - name: Summarize local results
+        if: "!cancelled()"
+        env:
+          LANGUAGE: ${{ matrix.language }}
+          COMPLETE: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          status=error
+          summary="Missing analysis"
+          if [[ "$COMPLETE" == success ]] && count=$(jq -se '
+            if length > 0 and all(.[]; (.runs | length) > 0 and all(.runs[];
+              .tool.driver.name == "CodeQL" and (.results | type == "array")))
+            then [.[] | .runs[].results[]] | length else error("Missing analysis") end
+          ' "$RUNNER_TEMP"/results/*.sarif 2>/dev/null); then
+            summary="$count findings"
+            status=pass
+            if ((count > 0)); then status=blocked; fi
+          fi
+          echo "T4_EVIDENCE $(jq -cn --arg tool "CodeQL-$LANGUAGE" --arg status "$status" --arg summary "$summary" '{schema:1,$tool,$status,$summary}')"
+          test "$status" = pass
+
+  live:
+    # Findings in a shipped version must not prevent building its replacement.
+    if: inputs.candidate != true && github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    uses: ./.github/workflows/t4-live.yml

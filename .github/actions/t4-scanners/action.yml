@@ -1,0 +1,26 @@
+name: T4 security tools
+description: Install verified Linux x64 scanners outside the checkout
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
+        set -euo pipefail
+        mkdir -p t4-tools
+        cd t4-tools
+        fetch() {
+          curl -fsSL --retry 3 "https://github.com/$1" -o download
+          echo "$2  download" | sha256sum -c -
+          if [[ "$3" == osv-scanner ]]; then
+            mv download "$3"
+          else
+            tar -xzf download --wildcards --no-anchored "$3" -O > "$3"
+          fi
+          chmod +x "$3"
+        }
+        fetch google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494 osv-scanner
+        fetch rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59 cargo-audit
+        fetch anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8 syft
+        fetch anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe grype
+        echo "$PWD" >> "$GITHUB_PATH"

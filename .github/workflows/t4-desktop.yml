@@ -18,11 +18,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  observe:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    uses: ./.github/workflows/t4-observe.yml
+    with:
+      candidate: true
+
   prepare:
-    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork' && (inputs.publish_unsigned || vars.T4_DESKTOP_ENABLED == 'true')
+    needs: observe
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork' && (github.event_name == 'workflow_dispatch' || vars.T4_DESKTOP_ENABLED == 'true')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      targets: ${{ steps.plan.outputs.targets }}
       publish: ${{ steps.plan.outputs.publish }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -36,7 +44,7 @@ jobs:
       - id: plan
         name: Select version and collect release notes
         env:
-          PUBLISH: ${{ !inputs.publish_unsigned && vars.T4_DESKTOP_PUBLISH == 'true' }}
+          PUBLISH: ${{ github.event_name == 'schedule' && vars.T4_DESKTOP_PUBLISH == 'true' }}
           UNSIGNED: ${{ inputs.publish_unsigned }}
         run: |
           set -euo pipefail
@@ -47,6 +55,9 @@ jobs:
           fi
           # The first release starts at the fork before the T4 packaging changes.
           echo "base=${previous:-c7aca698c739d3b1b2b62d2b5f6c9bea25cc4312}" >> "$GITHUB_OUTPUT"
+          targets=$(jq -c --arg publish "$PUBLISH" --arg unsigned "$UNSIGNED" \
+            '[.[] | select(.platform != "mac" or $publish == "true" or $unsigned == "true")]' .github/t4-desktop-targets.json)
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "version=4.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           {
@@ -161,28 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux
-            label: Linux x64
-            runner: ubuntu-24.04
-            arch: x64
-            target: AppImage
-            rust: x86_64-unknown-linux-gnu
-            key: linux-x64
-          - platform: mac
-            label: macOS arm64
-            runner: macos-15
-            arch: arm64
-            target: dmg
-            rust: aarch64-apple-darwin
-            key: darwin-arm64
-          - platform: win
-            label: Windows x64
-            runner: ubuntu-24.04
-            arch: x64
-            target: nsis
-            rust: x86_64-pc-windows-msvc
-            key: win32-x64
+        include: ${{ fromJSON(needs.prepare.outputs.targets) }}
     uses: ./.github/workflows/release-desktop.yml
     secrets:
       CSC_LINK: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
@@ -199,6 +189,8 @@ jobs:
       AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME || '' }}
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME || '' }}
     with:
+      t4_scan: ${{ matrix.platform != 'mac' }}
+      t4_publishing: ${{ inputs.publish_unsigned == true || needs.prepare.outputs.publish == 'true' }}
       ref: ${{ github.sha }}
       version: ${{ needs.prepare.outputs.version }}
       release_channel: stable
@@ -220,6 +212,7 @@ jobs:
       relay_url: ${{ vars.T3CODE_RELAY_URL }}
 
   release:
+    if: inputs.publish_unsigned || needs.prepare.outputs.publish == 'true'
     needs: [prepare, package]
     runs-on: ubuntu-24.04
     permissions:

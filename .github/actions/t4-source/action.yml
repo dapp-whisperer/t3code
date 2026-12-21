@@ -1,0 +1,32 @@
+name: T4 source coverage
+description: Keep raw reports private and emit bounded scanner summaries.
+runs:
+  using: composite
+  steps:
+    - name: Scan checked-out files for credentials
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" gitleaks
+    - name: Audit production dependencies
+      if: "!cancelled()"
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" pnpm-production
+    - name: Audit all dependencies
+      if: "!cancelled()"
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" pnpm
+    - name: Compare JavaScript and Rust lockfiles with OSV and CISA KEV
+      if: "!cancelled()"
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" osv
+    - name: Check RustSec advisories
+      if: "!cancelled()"
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" cargo-audit
+    - name: Check Electron and its Chromium and Node runtimes
+      env:
+        GRYPE_DB_MAX_ALLOWED_BUILT_AGE: 48h
+        GRYPE_DB_REQUIRE_UPDATE_CHECK: "true"
+        GRYPE_CHECK_FOR_APP_UPDATE: "false"
+      if: "!cancelled()"
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scan.sh" electron

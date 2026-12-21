@@ -1,0 +1,39 @@
+name: Inspect T4 desktop payload
+description: Scan the unpacked app, server and native helpers without executing them.
+inputs:
+  platform:
+    required: true
+    description: linux or win
+  publishing:
+    required: false
+    default: "false"
+    description: Require complete inventory coverage for release builds.
+  live:
+    required: false
+    default: "false"
+    description: Reconstruct the current release from verified GitHub assets.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/t4-gitleaks
+    - uses: ./.github/actions/t4-scanners
+    - name: Verify and inventory the package
+      id: scan
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        PUBLISHING: ${{ inputs.publishing }}
+        LIVE: ${{ inputs.live }}
+        SYFT_CHECK_FOR_APP_UPDATE: "false"
+        GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        GRYPE_DB_MAX_ALLOWED_BUILT_AGE: 48h
+        GRYPE_DB_REQUIRE_UPDATE_CHECK: "true"
+      run: |
+        set -euo pipefail
+        umask 077
+        # Never stream archive paths, scanner diagnostics or raw findings to public logs.
+        bash "$GITHUB_ACTION_PATH/scan.sh" 2>"$RUNNER_TEMP/t4-package.err"
+    - if: failure() && steps.scan.outcome != 'success'
+      shell: bash
+      run: |
+        echo 'T4_EVIDENCE {"schema":1,"tool":"package","status":"incomplete","summary":"Inspection failed or was blocked. See preceding gate."}'

@@ -36,6 +36,12 @@ on:
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME:
         required: false
     inputs:
+      t4_publishing:
+        type: boolean
+        default: false
+      t4_scan:
+        type: boolean
+        default: false
       require_signing:
         type: boolean
         default: false
@@ -502,6 +508,27 @@ jobs:
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 
+      - if: inputs.t4_scan && inputs.cli_archive
+        uses: ./.github/actions/t4-gitleaks
+      - name: Scan T4 CLI files before public artifact upload
+        if: inputs.t4_scan && inputs.cli_archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d "$RUNNER_TEMP/cli-scan.XXXXXXXX")
+          trap 'rm -rf "$tmp"' EXIT
+          for archive in release-cli/*; do
+            case "$archive" in
+              *.zip) unzip -qq "$archive" -d "$tmp" ;;
+              *.tar.gz|*.tgz) tar -xzf "$archive" -C "$tmp" ;;
+              *) exit 1 ;;
+            esac
+          done
+          test -z "$(find "$tmp" -type f \( -name '.env*' -o -iname '*.p12' -o -iname '*.key' -o -iname '*.p8' -o -iname '*.sqlite*' \) -print -quit)"
+          "$RUNNER_TEMP/gitleaks" dir --config .github/t4-gitleaks.toml --redact --ignore-gitleaks-allow --no-banner "$tmp" >/dev/null 2>&1
+          echo 'T4_EVIDENCE {"schema":1,"tool":"cli","status":"pass","summary":"Expanded CLI credential scan"}'
+
       # macOS uploads its archive after "Await CLI notarization" instead.
       - name: Upload CLI archive
         if: inputs.cli_archive && inputs.platform != 'mac'
@@ -628,7 +655,7 @@ jobs:
             --skip-build
             --verbose
           )
-          if [[ -n "${{ inputs.verify_runner }}" ]]; then
+          if [[ -n "${{ inputs.verify_runner }}" || "${{ inputs.t4_scan }}" == true ]]; then
             args+=(--keep-stage)
           fi
 
@@ -689,6 +716,13 @@ jobs:
             exit 1
           fi
           vp run dist:desktop:artifact "${args[@]}"
+
+      - name: Inspect staged T4 desktop before verification and upload
+        if: inputs.t4_scan
+        uses: ./.github/actions/t4-package
+        with:
+          platform: ${{ inputs.platform }}
+          publishing: ${{ inputs.t4_publishing }}
 
       # The CLI was submitted without waiting so Apple reviews it while the
       # desktop builds. Notarization does not change the archive bytes, but

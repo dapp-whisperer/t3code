@@ -1,0 +1,29 @@
+[
+  {
+    "platform": "linux",
+    "label": "Linux x64",
+    "runner": "ubuntu-24.04",
+    "arch": "x64",
+    "target": "AppImage",
+    "rust": "x86_64-unknown-linux-gnu",
+    "key": "linux-x64"
+  },
+  {
+    "platform": "mac",
+    "label": "macOS arm64",
+    "runner": "macos-15",
+    "arch": "arm64",
+    "target": "dmg",
+    "rust": "aarch64-apple-darwin",
+    "key": "darwin-arm64"
+  },
+  {
+    "platform": "win",
+    "label": "Windows x64",
+    "runner": "ubuntu-24.04",
+    "arch": "x64",
+    "target": "nsis",
+    "rust": "x86_64-pc-windows-msvc",
+    "key": "win32-x64"
+  }
+]

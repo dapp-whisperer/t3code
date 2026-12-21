@@ -1,0 +1,32 @@
+name: T4 live release inspection
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, win]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts... --ignore-scripts
+          save-pnpm-store: false
+      - uses: ./.github/actions/t4-package
+        with:
+          platform: ${{ matrix.platform }}
+          live: "true"
