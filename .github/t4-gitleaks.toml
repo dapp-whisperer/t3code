@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Keyboard shortcuts and generated identifiers in the desktop bundle"
+regexTarget = "secret"
+regexes = [
+  '''^mod\+shift\+(enter|arrowup|arrowdown)$''',
+  '''^effect/Scheduler/MaxOpsBeforeYield$''',
+  '''^[a-zA-Z]\.pinOrderKey===void$''',
+  '''^(CompatLogoutV1Rpc|BitbucketPullRequestBranchSchema|RawBitbucketBranchingModelSchema)$''',
+]
+
+[[allowlists]]
+description = "Public Amplitude ingestion ID in Clerk's bundled Base Account SDK"
+condition = "AND"
+paths = ['''/ElectronManagedAuthShell-[\w-]+\.js$''']
+regexTarget = "match"
+regexes = ['''^amplitudeApiKey:`[0-9a-f]{32}`$''']

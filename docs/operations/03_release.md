@@ -2,6 +2,14 @@
 
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
 
+## T4 Code fork
+
+The [fork workflow](../../.github/workflows/t4-desktop.yml) runs on `dapp-whisperer/t3code` branch `fork`. Set `T4_DESKTOP_ENABLED=true` for scheduled builds. The manual `publish_unsigned` option publishes once without signing credentials and omits the macOS auto-update feed. Even a build without publication shares artifacts with repository readers. Leave this off for local work. The separate `T4_DESKTOP_PUBLISH=true` switch requires macOS and Windows signing and publishes a GitHub release after verification.
+
+On a memory-constrained Linux host with `libjemalloc.so.2` and CPU 0 available, run `vp run build:desktop:bundle:linux-low-memory`. This builds the client, server and Electron bundle locally. For the launch check, unset inherited `T3CODE_PORT` so the test app can choose a free port.
+
+The first source scan starts at the pre-T4 fork revision. Later scans start at the last T4 release. Gitleaks also checks release notes and the compiled bundles before upload. Reproduce dependency failures with `vp pm audit --production --level high`. Review findings before publishing. Keep any scanner exceptions specific to verified public values or generated identifiers.
+
 ## Channels and triggers
 
 - **Stable (`channel=stable` on `main`, or pushing a `vX.Y.Z` tag):** Manual dispatch promotes the commit from the **highest published nightly version** using its base version unless overridden. Pushing a `vX.Y.Z` tag ships that exact commit. Finalization commits version bumps to `main` using `RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`.

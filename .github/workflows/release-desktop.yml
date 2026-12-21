@@ -36,6 +36,9 @@ on:
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME:
         required: false
     inputs:
+      require_signing:
+        type: boolean
+        default: false
       label:
         required: true
         type: string
@@ -681,6 +684,10 @@ jobs:
             echo "Signing disabled for ${{ inputs.platform }}."
           fi
 
+          if [[ "${{ inputs.require_signing }}" == true && " ${args[*]} " != *" --signed "* ]]; then
+            echo "::error::Signing is required for this release."
+            exit 1
+          fi
           vp run dist:desktop:artifact "${args[@]}"
 
       # The CLI was submitted without waiting so Apple reviews it while the

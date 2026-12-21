@@ -1,0 +1,269 @@
+name: T4 Code desktop
+on:
+  workflow_dispatch:
+    inputs:
+      publish_unsigned:
+        description: Publish unsigned Windows and Linux installers and an unnotarized macOS DMG
+        type: boolean
+        default: false
+  schedule:
+    - cron: "27 6 * * *"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: t4-desktop
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork' && (inputs.publish_unsigned || vars.T4_DESKTOP_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - id: plan
+        name: Select version and collect release notes
+        env:
+          PUBLISH: ${{ !inputs.publish_unsigned && vars.T4_DESKTOP_PUBLISH == 'true' }}
+          UNSIGNED: ${{ inputs.publish_unsigned }}
+        run: |
+          set -euo pipefail
+          previous=$(git tag --merged HEAD --list 'v4.0.*' --sort=-version:refname | grep -E '^v4\.0\.[0-9]+$' | sed -n '1p' || true)
+          if [[ -n "$previous" && "$(git rev-list -1 "$previous")" == "$GITHUB_SHA" ]]; then
+            echo "Already released $GITHUB_SHA"
+            exit 0
+          fi
+          # The first release starts at the fork before the T4 packaging changes.
+          echo "base=${previous:-c7aca698c739d3b1b2b62d2b5f6c9bea25cc4312}" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "version=4.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          {
+            echo "Unofficial desktop fork based on T3 Code. Unaffiliated with T3 Tools."
+            echo
+            if [[ "$UNSIGNED" == true ]]; then
+              echo "**Unsigned release.** Windows SmartScreen may warn. The Apple Silicon DMG is not notarized and macOS may block it. Mac updates require manual installation."
+              echo
+              echo "Verify downloads against SHA256SUMS before installing."
+              echo
+            fi
+            if [[ -z "$previous" ]]; then
+              echo "- First T4 Code build for Apple Silicon, Linux x64 and Windows x64."
+              echo "- Separate T4 desktop profile, opt-in telemetry and optional local wallpaper."
+              echo "- Linux and Windows check this fork for updates."
+              echo "- Updated dependencies and archive handling for thread transfers."
+            else
+              for type in feat fix; do
+                if [[ "$type" == feat ]]; then echo "## Features"; else echo "## Fixes"; fi
+                git log --no-merges --format='%s' "$previous..HEAD" |
+                  sed -nE "s/^$type(\\(([^)]+)\\))?!?: /- /p" | cut -c1-240 | sed -n '1,20p'
+              done
+              echo "- [All changes](https://github.com/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_SHA)"
+            fi
+          } > notes.md
+      - if: steps.plan.outputs.version
+        uses: ./.github/actions/t4-gitleaks
+      - name: Check new source and release notes before uploading
+        if: steps.plan.outputs.version
+        env:
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE" HEAD
+          scanner=("$RUNNER_TEMP/gitleaks" --config .github/t4-gitleaks.toml --redact --no-banner --ignore-gitleaks-allow)
+          "${scanner[@]}" git --log-opts="--first-parent --diff-merges=first-parent $BASE..HEAD"
+          "${scanner[@]}" dir notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.plan.outputs.version
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+      - name: Block high and critical production dependency advisories
+        if: steps.plan.outputs.version
+        run: vp pm audit --production --level high
+      - if: steps.plan.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: t4-notes
+          path: notes.md
+
+  bundle:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    runs-on: ubuntu-24.04
+    env:
+      T3CODE_TELEMETRY_CHANNEL: dev
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ vars.T3CODE_CLERK_PUBLISHABLE_KEY }}
+      T3CODE_CLERK_JWT_TEMPLATE: ${{ vars.T3CODE_CLERK_JWT_TEMPLATE }}
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID }}
+      T3CODE_RELAY_URL: ${{ vars.T3CODE_RELAY_URL }}
+      T3CODE_WEB_SOURCEMAP: "0"
+      RAYON_NUM_THREADS: "1"
+      TOKIO_WORKER_THREADS: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/t4-gitleaks
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - run: |
+          node scripts/update-release-package-versions.ts "${{ needs.prepare.outputs.version }}"
+          # Apply the fork name to desktop copy and translations in the disposable release checkout.
+          git grep -zl 'T3 Code' -- apps/web/src apps/desktop/src apps/web/index.html apps/web/vite.config.ts apps/web/public/manifest.webmanifest |
+            xargs -0 sed -i 's/T3 Code/T4 Code/g'
+          vp run build:desktop:bundle
+          client=apps/server/dist/client
+          if [[ -e "$client/wallpaper.jpg" ]]; then
+            echo "::error::Personal wallpaper found in release bundle."
+            exit 1
+          fi
+          if [[ -f "$client/.vite/manifest.json" ]]; then
+            cp "$client/.vite/manifest.json" "$client/vite-manifest.release.json"
+          fi
+      - name: Scan the compiled client, server and Electron files before upload
+        run: |
+          set -euo pipefail
+          for dir in apps/server/dist apps/desktop/dist-electron; do
+            if [[ -n "$(find "$dir" -type f \( -name '.env*' -o -iname '*.p12' -o -iname '*.p8' -o -iname '*.key' -o -iname '*.sqlite*' \) -print -quit)" ]]; then
+              echo "::error::Unexpected credential or database file in $dir"
+              exit 1
+            fi
+            "$RUNNER_TEMP/gitleaks" dir --config .github/t4-gitleaks.toml --redact --no-banner --ignore-gitleaks-allow "$dir"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: js-bundle
+          path: |
+            apps/server/dist
+            apps/desktop/dist-electron
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: [prepare, bundle]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            label: Linux x64
+            runner: ubuntu-24.04
+            arch: x64
+            target: AppImage
+            rust: x86_64-unknown-linux-gnu
+            key: linux-x64
+          - platform: mac
+            label: macOS arm64
+            runner: macos-15
+            arch: arm64
+            target: dmg
+            rust: aarch64-apple-darwin
+            key: darwin-arm64
+          - platform: win
+            label: Windows x64
+            runner: ubuntu-24.04
+            arch: x64
+            target: nsis
+            rust: x86_64-pc-windows-msvc
+            key: win32-x64
+    uses: ./.github/workflows/release-desktop.yml
+    secrets:
+      CSC_LINK: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
+      CSC_KEY_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
+      APPLE_API_KEY: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.APPLE_API_KEY || '' }}
+      APPLE_API_KEY_ID: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
+      APPLE_API_ISSUER: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.APPLE_API_ISSUER || '' }}
+      MACOS_PROVISIONING_PROFILE: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'mac' && secrets.MACOS_PROVISIONING_PROFILE || '' }}
+      AZURE_TENANT_ID: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TENANT_ID || '' }}
+      AZURE_CLIENT_ID: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_CLIENT_ID || '' }}
+      AZURE_CLIENT_SECRET: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_CLIENT_SECRET || '' }}
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_ENDPOINT || '' }}
+      AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME || '' }}
+      AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME || '' }}
+      AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME || '' }}
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      release_channel: stable
+      require_signing: ${{ matrix.platform != 'linux' && needs.prepare.outputs.publish == 'true' }}
+      label: ${{ matrix.label }}
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      arch: ${{ matrix.arch }}
+      target: ${{ matrix.target }}
+      rust_target: ${{ matrix.rust }}
+      resource_key: ${{ matrix.key }}
+      verify_runner: ${{ matrix.platform == 'win' && 'windows-2025' || '' }}
+      cli_archive: ${{ matrix.platform != 'mac' }}
+      launch_check: ${{ matrix.platform != 'win' }}
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ vars.T3CODE_CLERK_PUBLISHABLE_KEY }}
+      clerk_jwt_template: ${{ vars.T3CODE_CLERK_JWT_TEMPLATE }}
+      clerk_cli_oauth_client_id: ${{ vars.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID }}
+      relay_url: ${{ vars.T3CODE_RELAY_URL }}
+
+  release:
+    needs: [prepare, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      UNSIGNED: ${{ inputs.publish_unsigned }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: desktop-{mac-arm64,linux-x64,win-x64}
+          merge-multiple: true
+          path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: t4-notes
+      - name: Verify updater assets
+        working-directory: assets
+        run: |
+          set -euo pipefail
+          mv latest-win-x64.yml latest.yml
+          rm -f builder-debug.yml
+          manifests=(latest.yml latest-linux.yml)
+          extensions=(dmg AppImage exe)
+          if [[ "$UNSIGNED" == true ]]; then
+            rm -f latest-mac.yml *.zip *.zip.blockmap
+          else
+            manifests+=(latest-mac.yml)
+            extensions+=(zip)
+          fi
+          for manifest in "${manifests[@]}"; do
+            grep -Fx "version: $VERSION" "$manifest"
+          done
+          for ext in "${extensions[@]}"; do
+            test -s "$(ls T4-Code-*."$ext")"
+          done
+          sha256sum -- * > SHA256SUMS
+      - name: Publish only after all assets have uploaded
+        if: inputs.publish_unsigned || needs.prepare.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "T4 Code $VERSION" --notes-file notes.md assets/*
+          gh release edit "v$VERSION" --draft=false --latest

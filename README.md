@@ -1,35 +1,12 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+# T4 Code
 
-<h1 align="center">T3 Code</h1>
+[Download T4 Code for desktop](https://github.com/dapp-whisperer/t3code/releases/latest)
 
-<p align="center">The open-source control plane for coding agents.</p>
-
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
-
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
-
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
-
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+T4 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). It is not affiliated with, endorsed by or maintained by T3 Tools, Inc. Check the release notes for signing status and checksums.
 
 ## Custom features in this fork
 
-The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t3code) tracks [upstream main](https://github.com/pingdotgg/t3code/tree/main). The download links on this page point to upstream builds. Build from this branch for these changes.
+The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t3code) tracks [upstream main](https://github.com/pingdotgg/t3code/tree/main). The package manager and CLI instructions below refer to upstream builds. Use the desktop release above for these changes.
 
 - **Opt-in telemetry.** Product analytics and relay tracing default to off. Set `T3CODE_TELEMETRY_ENABLED=true` to opt in. `DO_NOT_TRACK=1` and managed policy can still disable them.
 - **Shared wallpaper.** Place a local JPEG at `apps/web/public/wallpaper.jpg` before building. The image stays out of Git. In **Settings → Appearance**, toggle the wallpaper or adjust its brightness and tint strength. The sidebar adds shading for readability, and the terminal shows the same image behind uncolored cells.
@@ -37,7 +14,9 @@ The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t
 - **No GitHub star prompt.** Sending chat messages never triggers a request to star the repository.
 - **Linux builds.** AppImage builds skip the extra Debian package. To reuse a prebuilt browser secret helper, set `T3CODE_DESKTOP_REUSE_BROWSER_SECRET=true` and point `T3CODE_DESKTOP_BROWSER_SECRET_BINARY` at the executable.
 
-## What you get
+## Upstream project information
+
+### What you get
 
 - **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
 - **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
@@ -47,7 +26,7 @@ The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t
 - **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
 - **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
 
-## Install
+## Install upstream T3 Code
 
 ### Desktop app
 
