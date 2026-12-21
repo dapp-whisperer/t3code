@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Security updates stay enabled in the fork settings. Suppress routine version PRs.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 0
+  - package-ecosystem: cargo
+    directories:
+      - /native/resource-monitor
+      - /native/hyprland-snap-shot
+      - /native/kde-snap-shot
+      - /native/t4-rollouts
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 0

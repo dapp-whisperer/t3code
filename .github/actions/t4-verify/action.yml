@@ -1,0 +1,30 @@
+name: Verify a Dependabot patch
+description: Use trusted base files to check the synthetic merge without executing PR code.
+inputs:
+  stage:
+    description: Recheck refs after the read-only build with final.
+    default: initial
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        MERGE: ${{ github.sha }}
+        NUMBER: ${{ github.event.pull_request.number }}
+        STAGE: ${{ inputs.stage }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        umask 077
+        PR_FILE=$(mktemp)
+        export PR_FILE
+        trap 'rm -f "$PR_FILE"' EXIT
+        gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" > "$PR_FILE"
+        unset GH_TOKEN
+        if [[ "$STAGE" == initial ]]; then
+          git fetch --quiet --no-tags --depth=2 origin "refs/pull/$NUMBER/merge"
+          test "$(git rev-parse FETCH_HEAD)" = "$MERGE"
+        fi
+        node .github/scripts/t4-repair.mjs "$STAGE"

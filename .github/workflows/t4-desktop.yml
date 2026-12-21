@@ -1,5 +1,10 @@
 name: T4 Code desktop
 on:
+  pull_request:
+    branches: [fork]
+    paths:
+      - pnpm-lock.yaml
+      - native/*/Cargo.lock
   workflow_dispatch:
     inputs:
       publish_unsigned:
@@ -14,19 +19,41 @@ permissions:
   contents: read
 
 concurrency:
-  group: t4-desktop
+  group: t4-desktop-${{ github.event.pull_request.number || 'release' }}
   cancel-in-progress: false
 
 jobs:
+  patch:
+    if: >-
+      github.repository == 'dapp-whisperer/t3code' && github.event_name == 'pull_request' &&
+      github.event.pull_request.user.id == 49699333 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: ./.github/actions/t4-scanners
+      - uses: ./.github/actions/t4-verify
+
   observe:
-    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork'
+    needs: patch
+    if: >-
+      !cancelled() && github.repository == 'dapp-whisperer/t3code' &&
+      (github.ref == 'refs/heads/fork' || needs.patch.result == 'success')
     uses: ./.github/workflows/t4-observe.yml
     with:
       candidate: true
 
   prepare:
     needs: observe
-    if: github.repository == 'dapp-whisperer/t3code' && github.ref == 'refs/heads/fork' && (github.event_name == 'workflow_dispatch' || vars.T4_DESKTOP_ENABLED == 'true')
+    if: >-
+      !cancelled() && needs.observe.result == 'success' &&
+      (github.event_name != 'schedule' || vars.T4_DESKTOP_ENABLED == 'true')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.plan.outputs.version }}
@@ -111,7 +138,8 @@ jobs:
 
   bundle:
     needs: prepare
-    if: needs.prepare.outputs.version != ''
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.version != ''
     runs-on: ubuntu-24.04
     env:
       T3CODE_TELEMETRY_CHANNEL: dev
@@ -169,6 +197,7 @@ jobs:
 
   package:
     needs: [prepare, bundle]
+    if: "!cancelled() && needs.prepare.result == 'success' && needs.bundle.result == 'success'"
     strategy:
       fail-fast: false
       matrix:
@@ -211,8 +240,31 @@ jobs:
       clerk_cli_oauth_client_id: ${{ vars.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID }}
       relay_url: ${{ vars.T3CODE_RELAY_URL }}
 
+  verify-repair:
+    needs: [patch, package]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && needs.patch.result != 'skipped'
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require both platform jobs and the patch proof
+        if: needs.patch.result != 'success' || needs.package.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: ./.github/actions/t4-verify
+        with:
+          stage: final
+
   release:
-    if: inputs.publish_unsigned || needs.prepare.outputs.publish == 'true'
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.package.result == 'success' &&
+      (inputs.publish_unsigned || needs.prepare.outputs.publish == 'true')
     needs: [prepare, package]
     runs-on: ubuntu-24.04
     permissions:

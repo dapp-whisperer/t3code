@@ -102,6 +102,12 @@ fn save_attempt(db: &Connection, r: &Value, jobs: &[(Value, String)]) -> Result<
     let attempt = id(r, "run_attempt")?;
     let tx = db.unchecked_transaction()?;
     let title = match s(r, "path").rsplit('/').next() {
+        Some("t4-desktop.yml") if s(r, "event") == "pull_request" => {
+            match r["pull_requests"][0]["number"].as_i64() {
+                Some(n) => format!("Repair PR #{n}"),
+                None => format!("Repair run {}", id(r, "run_number")?),
+            }
+        }
         Some("t4-desktop.yml") => format!("Desktop 4.0.{}", id(r, "run_number")?),
         _ => safe(s(r, "name")),
     };
@@ -256,6 +262,18 @@ pub fn sync(db: &Connection, api: &Github, backfill: bool) -> Result<bool> {
             ".github/workflows/t4-desktop.yml" | ".github/workflows/t4-observe.yml"
         ) {
             seen.insert(id(&r, "id")?);
+            sync_run(db, api, &r)?;
+        }
+    }
+    // A pull_request run is indexed under its head branch, never "fork".
+    for r in api.pages(
+        &format!("actions/workflows/t4-desktop.yml/runs?event=pull_request&created=%3E%3D{date}"),
+        "workflow_runs",
+    )? {
+        if s(&r, "head_branch").starts_with("dependabot/")
+            && r["head_repository"]["full_name"] == "dapp-whisperer/t3code"
+            && seen.insert(id(&r, "id")?)
+        {
             sync_run(db, api, &r)?;
         }
     }

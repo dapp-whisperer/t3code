@@ -54,24 +54,18 @@ case "$tool" in
     flags=(-L pnpm-lock.yaml)
     for file in "${locks[@]}"; do flags+=(-L "$file"); done
     scan osv-scanner scan source --format json --all-packages "${flags[@]}"
-    jq -e --argjson n "$((1 + ${#locks[@]}))" '
-      (.results|length)==$n and all(.results[]; (.packages|length)>0)
-    ' "$dir/report" >/dev/null
+    jq -e --arg root "$PWD/" --args '
+      ([.results[].source.path | ltrimstr($root)] | sort) == ($ARGS.positional | sort) and
+      all(.results[]; .source.type == "lockfile" and (.packages|length)>0)
+    ' pnpm-lock.yaml "${locks[@]}" <"$dir/report" >/dev/null
     curl -fsSL --retry 3 https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json -o "$dir/kev"
     date=$(jq -er 'select(.count>0 and .count==(.vulnerabilities|length))|.dateReleased|select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}"))|.[0:10]' "$dir/kev")
-    jq --slurpfile kev "$dir/kev" '
-      ($kev[0].vulnerabilities|INDEX(.cveID)) as $catalog |
-      [.results[].packages[].vulnerabilities[]? | {
-        id: .id,
-        kev: any((.id,.aliases[]?); $catalog[.]!=null),
-        low: (.database_specific.severity=="LOW" or any(.affected[]?; .database_specific.informational=="unmaintained"))
-      }] | unique_by(.id)
-    ' "$dir/report" >"$dir/findings"
-    count=$(jq length "$dir/findings")
-    known=$(jq '[.[]|select(.kev)]|length' "$dir/findings")
-    ids=$(jq -r '[.[].id|select(test("^(CVE|RUSTSEC|GHSA)-[a-zA-Z0-9-]{1,40}$"))][:5]|join(" ")' "$dir/findings")
-    summary="$count advisories, $known KEV ($date) $ids"
-    if jq -e 'any(.[]; .kev or (.low|not))' "$dir/findings" >/dev/null; then status=blocked; exit 1; fi
+    policy=0
+    node .github/scripts/t4-policy.mjs "$dir/report" "$dir/kev" .github/t4-exceptions.json >"$dir/decisions" || policy=$?
+    cat "$dir/decisions"
+    count=$(wc -l <"$dir/decisions")
+    summary="$count advisory decisions, KEV $date"
+    if ((policy)); then status=blocked; exit 1; fi
     if ((count)); then status=review; exit 0; fi
     [[ "$result" == 0 ]]
     ;;

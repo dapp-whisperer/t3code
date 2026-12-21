@@ -57,6 +57,9 @@ fn observe(watch: bool, api: Github) -> Result<()> {
                 }
                 store::set(&db, "refreshed", &store::now())?;
                 store::set(&db, "error", "")?;
+                if watch && t4_rollouts::report::notify(&db).is_err() {
+                    eprintln!("Private alert delivery failed. Retrying after next sync.");
+                }
                 delay = if active { 15 } else { 300 };
                 if !watch {
                     let snap = store::snapshot(&db)?;
@@ -112,6 +115,11 @@ fn main() -> Result<()> {
                 |id| store::logs(&db, id),
             )
         }
+        ["report"] | ["report", "weekly"] => {
+            let days = if parts.len() == 2 { 7 } else { 1 };
+            print!("{}", t4_rollouts::report::summary(&store::reader()?, days)?);
+            Ok(())
+        }
         ["sync"] => observe(false, credential(false)?),
         ["sync", "--gh"] => observe(false, credential(true)?),
         ["watch"] => observe(true, credential(false)?),
@@ -122,7 +130,7 @@ fn main() -> Result<()> {
         }
         ["--help"] | ["-h"] => {
             println!(
-                "t4-rollouts [sync [--gh] | watch | record-sync OLD_SHA NEW_SHA updated|unchanged|conflict|failed]"
+                "t4-rollouts [sync [--gh] | watch | report [weekly] | record-sync OLD_SHA NEW_SHA updated|unchanged|conflict|failed]"
             );
             Ok(())
         }
