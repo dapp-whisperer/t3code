@@ -77,7 +77,6 @@ catalog:
   "@tailwindcss/vite": 4.3.3
   "@types/culori": ^4.0.1
   "@types/node": 24.12.4
-  "@types/plist": 3.0.5
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
@@ -93,7 +92,7 @@ catalog:
   pele: ^1.8.0
   # The relay deploy runs Alchemy migrations, whose Postgres executor needs the raw pg driver.
   pg: 8.23.1
-  plist: 3.1.1
+  plist: 5.0.1
   react: 19.3.0
   react-dom: 19.3.0
   tailwindcss: 4.3.3
@@ -133,7 +132,10 @@ overrides:
   "dompurify@>=3 <3.5.0": 3.5.2
   "css-what@>=6 <8.1.0": 8.1.0
   "glob@13": 14.0.7
+  "http-cache-semantics@>=4 <4.3.0": 4.3.0
   "minimatch@>=9 <11.0.10": 11.0.10
+  "parse5@>=7 <8.1.1": 8.1.1
+  "plist@>=3 <5.0.1": 5.0.1
   "katex@0.16": 0.18.10
   "node-forge@>=1 <1.4.4": 1.4.5
   "postcss-selector-parser@>=6 <6.1.5": 6.1.6
