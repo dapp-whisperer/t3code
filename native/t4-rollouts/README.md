@@ -1,0 +1,60 @@
+# T4 rollout observer
+
+Run this Linux terminal application on the host that keeps the history. In Rex, connect to that host and run `t4-rollouts`. The viewer reads local SQLite without a GitHub token. It cannot trigger a release, merge a change or approve an exception.
+
+## Build and import
+
+From this directory, use stable Rust, a C compiler, curl and an existing GitHub CLI login for the initial import.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo install --locked --path . --root "$HOME/.local"
+t4-rollouts sync --gh
+t4-rollouts
+```
+
+The explicit `--gh` option uses your current github.com login in memory for one read-only import. The collector queries dapp-whisperer/t3code, branch fork. It loads 30 days of desktop and security workflows plus published T4 releases. A failed run and a separately published release can coexist. A branch observation proves the SHA was seen. Only the sync process knows whether an upstream check found no changes or hit a conflict. It can report an outcome with `t4-rollouts record-sync OLD_SHA NEW_SHA updated|unchanged|failed|conflict` using full commit IDs.
+
+## Navigation
+
+| Keys            | Action                                                |
+| --------------- | ----------------------------------------------------- |
+| 1–4, Tab, h/l   | Today, security, attempt history, selected job output |
+| j/k or arrows   | Move the selection or scroll                          |
+| Enter, b or Esc | Open details or go back                               |
+| [ and ]         | Switch attempts                                       |
+| r               | Toggle release history and view assets with Enter     |
+| /, Enter        | Search the current view and finish typing             |
+| f               | Toggle following output                               |
+| q               | Exit                                                  |
+
+Use 30 columns by 12 rows or larger on phones. Below 76 columns use Enter to see the selected job's details. The list returns when you press b. Resize or rotate without restarting. Progress uses GitHub's current step and job statuses. Queued, skipped and canceled jobs may have no output. Full logs appear after completion when GitHub makes them available. Scanner summaries come from workflow output and are informational. Only the actual job result governs a workflow.
+
+## Background collection
+
+Use a dedicated token restricted to this repository with Actions and Contents read access. Checks read access enables runner annotations. Keep the token in an owner-only file at `~/.config/t4-rollouts/reader` with mode 0600 and a private parent directory. Never place it in a command argument, repository or service definition. First run the collector in the foreground.
+
+```sh
+T4_TOKEN_FILE="$HOME/.config/t4-rollouts/reader" t4-rollouts sync
+T4_TOKEN_FILE="$HOME/.config/t4-rollouts/reader" t4-rollouts watch
+```
+
+After stopping the foreground collector, install the optional user service on a persistent Linux host.
+
+```sh
+install -Dm644 t4-rollouts.service "$HOME/.config/systemd/user/t4-rollouts.service"
+systemctl --user daemon-reload
+systemctl --user enable --now t4-rollouts.service
+systemctl --user status t4-rollouts.service
+loginctl show-user "$USER" -p Linger
+```
+
+If the user manager stops at logout, collection resumes when that manager starts again. Disable with `systemctl --user disable --now t4-rollouts.service`. Only one collector can run at once. Active checks refresh about every 15 seconds, idle checks every five minutes. The collector backs off during errors, revisits the last 30 days hourly and keeps the last successful refresh visible. Jobs that vanish before collection may have no retrievable output.
+
+## Data and limits
+
+The history database lives under `$XDG_STATE_HOME/t4-rollouts`, defaulting to `~/.local/state/t4-rollouts/history.sqlite3`. Keep its directory private on a local filesystem. SQLite uses WAL. Use SQLite's online backup facility for live backups. Keep summaries indefinitely and prune compressed logs after 30 days or 1 GiB, oldest first. Each downloaded job is limited to 16 MiB with up to 8 MiB of sanitized text stored. Redaction is best effort. Treat the database and any backups as private, and mask sensitive data in CI before it reaches GitHub.
+
+The separate observation workflow runs on fork pushes, every six hours and by manual dispatch after installation on the default branch. It checks source, the observer itself and the current public installers. The daily desktop workflow runs candidate checks before looking for changes. A manual desktop run with unsigned publication unchecked is a Linux and Windows dry run. A blocked source scan stops the build. Existing release alerts run separately to avoid blocking a corrective build. Package inventory currently uses a conservative source lockfile alongside extracted files. Publication is held until bundled dependency attribution is complete. A review finding or missing evidence must never be interpreted as a clean bill of health.

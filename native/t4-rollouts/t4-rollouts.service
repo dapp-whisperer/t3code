@@ -1,0 +1,14 @@
+[Unit]
+Description=T4 rollout history collector
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/t4-rollouts watch
+Environment=T4_TOKEN_FILE=%h/.config/t4-rollouts/reader
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

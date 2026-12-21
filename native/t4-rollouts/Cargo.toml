@@ -8,10 +8,10 @@ publish = false
 [dependencies]
 ratatui = "0.30"
 crossterm = "0.29"
-rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde_json = "1"
 anyhow = "1"
-chrono = "0.4"
+jiff = "0.2"
 flate2 = "1"
 regex = "1"
 unicode-width = "0.2"
