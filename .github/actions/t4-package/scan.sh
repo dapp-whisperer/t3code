@@ -25,12 +25,24 @@ if [[ "$LIVE" == true ]]; then
   curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" -o "$tmp/$asset"
   echo "${digest#sha256:}  $tmp/$asset" | sha256sum --check --status
   evidence download pass "$tag $PLATFORM verified against GitHub digest"
-  archive=$(command -v 7zz || command -v 7z)
   if [[ "$PLATFORM" == win ]]; then
+    archive=$(command -v 7zz || command -v 7z)
     "$archive" e -y "-o$tmp" "$tmp/$asset" '$PLUGINSDIR/app-64.7z' >/dev/null
     "$archive" x -y "-o$root/desktop" "$tmp/app-64.7z" >/dev/null
   else
-    "$archive" x -y "-o$root/desktop" "$tmp/$asset" >/dev/null
+    # The AppImage's Zstd SquashFS starts immediately after the ELF section table.
+    # Read the offset without executing the runtime or relying on 7-Zip codec support.
+    if ! command -v unsquashfs >/dev/null; then
+      (cd "$tmp" && apt-get download squashfs-tools >/dev/null && dpkg-deb -x squashfs-tools_*.deb tools)
+      export PATH="$tmp/tools/usr/bin:$PATH"
+    fi
+    offset=$(LC_ALL=C readelf -h "$tmp/$asset" | awk '
+      /Start of section headers:/ { start=$5 }
+      /Size of section headers:/ { size=$5 }
+      /Number of section headers:/ { count=$5 }
+      END { if (!(start && size && count)) exit 1; print start + size * count }
+    ')
+    unsquashfs -no-progress -no-xattrs -offset "$offset" -dest "$root/desktop" "$tmp/$asset" >/dev/null
   fi
 else
   staged=("${TMPDIR:-/tmp}"/t3code-desktop-"$PLATFORM"-stage-*/app/dist/"$UNPACKED_DIR")
@@ -44,6 +56,7 @@ asar=scripts/node_modules/.bin/asar
 if [[ "$LIVE" == true ]]; then
   jq -e --arg v "${tag#v}" --arg sha "${rev:0:12}" \
     '.version==$v and .t3codeCommitHash==$sha' "$root/app/package.json" >/dev/null
+  evidence unpack pass "$tag $PLATFORM version and commit verified"
 fi
 if [[ "$PLATFORM" == win ]]; then
   "$asar" extract "$resources/server.asar" "$root/server" >/dev/null
