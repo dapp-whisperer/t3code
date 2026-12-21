@@ -40,13 +40,19 @@ function isRootPath(value: string): boolean {
   return value === "/" || value === "\\" || /^[a-zA-Z]:[/\\]$/.test(value);
 }
 
+export function stripTrailingSlashes(value: string, includeBackslash = false): string {
+  let end = value.length;
+  while (end > 0 && (value[end - 1] === "/" || (includeBackslash && value[end - 1] === "\\"))) {
+    end--;
+  }
+  return value.slice(0, end);
+}
+
 function trimTrailingPathSeparators(value: string): string {
   if (value.length === 0 || isRootPath(value) || /^[a-zA-Z]:$/.test(value)) {
     return value;
   }
-  const trimmed = value.startsWith("/")
-    ? value.replace(/\/+$/g, "")
-    : value.replace(/[\\/]+$/g, "");
+  const trimmed = stripTrailingSlashes(value, !value.startsWith("/"));
   if (trimmed.length === 0) {
     return value;
   }
@@ -165,7 +171,7 @@ export function isPosixAbsolutePath(path: string): boolean {
 
 export function fileBasename(path: string): string {
   const isPosix = isPosixAbsolutePath(path);
-  const trimmed = path.replace(isPosix ? /\/+$/ : /[/\\]+$/, "");
+  const trimmed = stripTrailingSlashes(path, !isPosix);
   if (trimmed.length === 0) return path;
   const separatorIndex = isPosix
     ? trimmed.lastIndexOf("/")
@@ -189,14 +195,14 @@ export function workspaceRelativeFilePath(
   const normalizedPath = caseInsensitive
     ? stripSlashPrefixedWindowsDrive(path.replaceAll("\\", "/"))
     : path;
-  const normalizedRoot = (
+  const normalizedRoot = stripTrailingSlashes(
     caseInsensitive
       ? stripSlashPrefixedWindowsDrive(workspaceRoot.replaceAll("\\", "/"))
-      : workspaceRoot
-  ).replace(/\/+$/, "");
+      : workspaceRoot,
+  );
   const pathForCompare = caseInsensitive ? normalizedPath.toLowerCase() : normalizedPath;
   const rootForCompare = caseInsensitive ? normalizedRoot.toLowerCase() : normalizedRoot;
-  if (pathForCompare.replace(/\/+$/, "") === rootForCompare) return ".";
+  if (stripTrailingSlashes(pathForCompare) === rootForCompare) return ".";
   if (!pathForCompare.startsWith(`${rootForCompare}/`)) return null;
   const relativePath = normalizedPath.slice(normalizedRoot.length + 1).replace(/^\/+/, "");
   // `/repo/../x` starts with the root but escapes it; the server rejects that as a workspace path.
@@ -275,6 +281,6 @@ export function resolvePastedPath(previous: string, next: string): string {
 export function resolveWorkspaceFilePath(path: string, workspaceRoot: string): string {
   if (isAbsolutePath(path) || path.startsWith("~/") || path.startsWith("~\\")) return path;
   const isWindows = isWindowsAbsolutePath(workspaceRoot);
-  const base = workspaceRoot.replace(isWindows ? /[/\\]+$/ : /\/+$/, "");
+  const base = stripTrailingSlashes(workspaceRoot, isWindows);
   return isWindows ? `${base}\\${path.replaceAll("/", "\\")}` : `${base}/${path}`;
 }

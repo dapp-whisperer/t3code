@@ -22,6 +22,7 @@ import {
   isExplicitRelativePath,
   isHostPath,
   newProjectFolderName,
+  stripTrailingSlashes,
 } from "@t3tools/shared/path";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
@@ -281,7 +282,7 @@ export function getAddProjectInitialQuery(baseDirectory: string | null | undefin
  */
 export function projectSubdirectory(repositoryRoot: string | undefined, workspaceRoot: string) {
   if (!repositoryRoot) return "";
-  const prefix = repositoryRoot.replace(/[\\/]+$/, "");
+  const prefix = stripTrailingSlashes(repositoryRoot, true);
   const rest = workspaceRoot.slice(prefix.length);
   return workspaceRoot.startsWith(prefix) && /^[\\/]/.test(rest)
     ? rest.slice(1).replaceAll("\\", "/")
@@ -301,7 +302,7 @@ export function getCloneDirectoryName(repositoryOrRemoteUrl: string | null | und
   const schemeIndex = withoutQuery.indexOf("://");
   const hasHost =
     (schemeIndex >= 0 && !/^file:\/\/\//i.test(withoutQuery)) ||
-    /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
+    /^[^/\\:][^/\\:@]*@[^/\\:]+:/.test(withoutQuery);
   const pathPart = schemeIndex >= 0 ? withoutQuery.slice(schemeIndex + "://".length) : withoutQuery;
   const segments = pathPart.split(/[/\\:]+/).filter((segment) => segment.trim().length > 0);
   if (hasHost && segments.length < 2) {

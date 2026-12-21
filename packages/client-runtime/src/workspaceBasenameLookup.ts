@@ -9,6 +9,7 @@ import {
   isNetworkPath,
   isWindowsAbsolutePath,
   resolveWorkspaceFilePath,
+  stripTrailingSlashes,
 } from "@t3tools/shared/path";
 
 export const WORKSPACE_BASENAME_LOOKUP_LIMIT = 25;
@@ -252,7 +253,9 @@ function cdOperands(script: string): Array<string> {
       const endOfOptions = rest.indexOf("--");
       const options = endOfOptions < 0 ? rest : rest.slice(0, endOfOptions);
       // `-o`/`-O` take an argument, which would move the script past the next word.
-      const flag = options.findIndex((word) => /^-[a-np-zA-NP-Z]*c[a-np-zA-NP-Z]*$/.test(word));
+      const flag = options.findIndex(
+        (word) => word.includes("c") && /^-[a-np-zA-NP-Z]+$/.test(word),
+      );
       const inner = flag < 0 ? undefined : rest[rest[flag + 1] === "--" ? flag + 2 : flag + 1];
       if (inner !== undefined && /^(["']).*\1$/s.test(inner)) {
         operands.push(...cdOperands(inner.slice(1, -1)));
@@ -333,9 +336,9 @@ const directoryKey = (path: string) => {
     const normalized = path.replaceAll("/", "\\");
     return /^[A-Za-z]:\\+$/.test(normalized)
       ? `${normalized.slice(0, 2)}\\`
-      : normalized.replace(/\\+$/, "");
+      : stripTrailingSlashes(normalized, true);
   }
-  return /^\/+$/.test(path) ? "/" : path.replace(/\/+$/, "");
+  return /^\/+$/.test(path) ? "/" : stripTrailingSlashes(path);
 };
 
 /**

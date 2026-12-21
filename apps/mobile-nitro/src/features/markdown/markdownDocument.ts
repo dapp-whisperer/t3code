@@ -719,7 +719,7 @@ function splitParagraphLineImages(
 
   // Ensure nothing non-whitespace (other than a trailing Markdown hard-break `\`) follows the last image.
   const tail = line.slice(tokens.at(-1)!.end);
-  if (!/^[ \t]*\\?[ \t]*\r?$/.test(tail)) return null;
+  if (!/^[ \t]*(?:\\[ \t]*)?\r?$/.test(tail)) return null;
 
   // Walk backwards from the last image to collect all contiguous trailing images on the line.
   let firstTrailing = tokens.length - 1;

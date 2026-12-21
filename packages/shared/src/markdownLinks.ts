@@ -13,6 +13,7 @@ import {
   isWindowsDrivePath,
   stripSlashPrefixedWindowsDrive,
   workspaceRelativeFilePath,
+  stripTrailingSlashes,
 } from "./path.ts";
 import {
   type FilePathPosition,
@@ -332,7 +333,7 @@ export function inlineCodeFilePathCandidate(codeText: string): string | null {
     if (/[&',!#%?]/.test(decodedPath)) return null;
     const firstSegment = withoutPosition.split("/", 1)[0] ?? withoutPosition;
     if (looksLikeHostname(firstSegment, hasPosition)) return null;
-    const path = withoutPosition.replace(/[/\\]+$/, "");
+    const path = stripTrailingSlashes(withoutPosition, true);
     const basename = path.slice(nameStart(path, true));
     if (VERSION_SUFFIX_PATTERN.test(basename)) return null;
     if (!hasExtensionOrIsDotfile(basename)) {
@@ -433,9 +434,9 @@ export type MarkdownImageSource =
 // A POSIX filename may contain a backslash, so only Windows roots treat it as a separator.
 function joinWorkspacePath(workspaceRoot: string, relativePath: string): string {
   if (!isWindowsAbsolutePath(workspaceRoot)) {
-    return `${workspaceRoot.replace(/\/+$/, "")}/${relativePath.replace(/^\/+/, "")}`;
+    return `${stripTrailingSlashes(workspaceRoot)}/${relativePath.replace(/^\/+/, "")}`;
   }
-  const root = workspaceRoot.replace(/[\\/]+$/, "");
+  const root = stripTrailingSlashes(workspaceRoot, true);
   return `${root}\\${relativePath.replace(/[\\/]/g, "\\").replace(/^\\+/, "")}`;
 }
 
@@ -699,7 +700,7 @@ const PARAGRAPH_INTERRUPTION_PATTERN =
   /^(?:>|`{3,}(?![^`]*`)|~{3,}|(?:[-+*]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|([-*_]) *(?:\1 *){2,}$)/;
 
 const FOOTNOTE_DEFINITION_PATTERN = /^\[\^(?:\\[\\[\]]|\\(?![\\[\]])|[^ \t\r\n\\[\]]){1,999}\]: */;
-const TABLE_DELIMITER_PATTERN = /^\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/;
+const TABLE_DELIMITER_PATTERN = /^\|? *:?-+:? *(?:\| *:?-+:? *)*(?:\| *)?$/;
 
 const BLOCKQUOTE = 0;
 // A recovered list block continues within the original code block's four-column prefix.

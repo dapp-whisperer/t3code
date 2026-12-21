@@ -145,3 +145,10 @@ export function normalizeThreadSearchQuery(query: string): string {
   end = graphemeCutIndex(characters, end);
   return trimCutPrefix(characters.slice(0, end).join(""), characters[end] ?? "");
 }
+
+/** Strip a run of delimiters without retrying a suffix pattern at each character. */
+export function trimEndChars(value: string, delimiters: string): string {
+  let end = value.length;
+  while (end > 0 && delimiters.includes(value[end - 1]!)) end--;
+  return value.slice(0, end);
+}

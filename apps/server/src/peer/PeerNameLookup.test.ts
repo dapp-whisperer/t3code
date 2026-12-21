@@ -191,6 +191,7 @@ it("stops the worker process when idle and starts a new one on the next lookup",
 
 it("leaves a name to the proxy when the request goes through one", async () => {
   const proxy = NodeHttp.createServer((request, response) => {
+    response.setHeader("Content-Type", "text/plain");
     response.end(`proxied ${request.url}`);
   });
   await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));

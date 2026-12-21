@@ -1,3 +1,4 @@
+import { stripTrailingSlashes } from "./path.ts";
 import type * as Signature from "effect/crypto/Signature";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -46,7 +47,7 @@ export class RelayJwtError extends Schema.TaggedError<RelayJwtError>()("RelayJwt
 export type RelayJwtClaims = Readonly<Record<string, Schema.Json>>;
 
 export function normalizeRelayIssuer(value: string): string {
-  return value.trim().replace(/\/+$/gu, "");
+  return stripTrailingSlashes(value.trim());
 }
 
 /** Reads claims without verifying them. Never authorize on the result. */

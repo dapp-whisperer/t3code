@@ -36,6 +36,7 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 
+import { uuidv4 } from "../lib/uuid";
 import { writeFileAtomically } from "../lib/atomic-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
 import { isQueuedEditDraftKey } from "./queued-edit-draft-key";
@@ -797,10 +798,6 @@ function withComposerDraft(
 
 export { isNewTaskDraftKey, newTaskDraftKey } from "./new-task-draft-key";
 
-function newDraftId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function migrateLegacyNewTaskDraft(
   key: string,
   draft: ComposerDraft,
@@ -812,7 +809,7 @@ export function migrateLegacyNewTaskDraft(
     return [key, restored];
   }
   return [
-    newTaskDraftKey(newDraftId()),
+    newTaskDraftKey(uuidv4()),
     {
       ...restored,
       project: {
@@ -2158,7 +2155,7 @@ export function createNewTaskDraft(project: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
 }): string {
-  const draftKey = newTaskDraftKey(newDraftId());
+  const draftKey = newTaskDraftKey(uuidv4());
   const stamp: ComposerDraftProject = {
     environmentId: project.environmentId,
     projectId: project.projectId,

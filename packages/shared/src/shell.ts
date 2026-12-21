@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import { trimEndChars } from "./String.ts";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -666,7 +667,7 @@ function trimPathEntry(entry: string, platform: NodeJS.Platform): string {
 
 // POSIX PATH entries are literal: whitespace and quotes are part of the directory name.
 function normalizePathEntry(entry: string, platform: NodeJS.Platform): string {
-  return platform === "win32" ? entry.trim().replace(/^"+|"+$/g, "") : entry;
+  return platform === "win32" ? trimEndChars(entry.trim().replace(/^"+/, ""), '"') : entry;
 }
 
 function pathDelimiterForPlatform(platform: NodeJS.Platform): string {

@@ -10,7 +10,7 @@ import {
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
 
-import { foldLatinDiacritics } from "./path.ts";
+import { foldLatinDiacritics, stripTrailingSlashes } from "./path.ts";
 
 export const WORKTREE_BRANCH_PREFIX = "t3";
 const TEMP_WORKTREE_HEX_TOKEN = "[0-9a-f]{8}";
@@ -48,7 +48,7 @@ export function formatGeneratedBranchName(raw: string, naming?: BranchNamingOpti
       part
         .replace(/[^a-zA-Z0-9_-]+/g, "-")
         .replace(/-+/g, "-")
-        .replace(/^-+|-+$/g, ""),
+        .replace(/^-|-$/g, ""),
     )
     .filter(Boolean)
     .join("/");
@@ -180,7 +180,7 @@ export function canonicalRepositoryPath(path: string): string {
 const GIT_REMOTE_HELPER = /^\s*([a-z][a-z0-9+.-]*)::([\s\S]*)$/i;
 
 function lowerCaseRemote(value: string, dropSuffix = stripGitSuffix): string {
-  return dropSuffix(value.trim().replace(/\/+$/g, "")).toLowerCase();
+  return dropSuffix(stripTrailingSlashes(value.trim())).toLowerCase();
 }
 
 /** A non-ASCII host in punycode, as `URL` spells it for https; SCP keeps it raw and ssh:// escapes it. */
@@ -355,9 +355,9 @@ export function isBareGitConfig(configText: string): boolean {
   for (const rawLine of gitConfigLines(configText)) {
     let line = rawLine.trim();
     // Git accepts the first setting on the section header's own line.
-    const header = /^\[\s*([^\]]*?)\s*\](.*)$/s.exec(line);
+    const header = /^\[([^\]]*)\](.*)$/s.exec(line);
     if (header !== null) {
-      inCore = header[1]!.toLowerCase() === "core";
+      inCore = header[1]!.trim().toLowerCase() === "core";
       line = header[2]!.trim();
     }
     if (!inCore) continue;

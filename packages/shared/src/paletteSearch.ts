@@ -3,6 +3,7 @@
 import type { OrchestrationV2ThreadOpens } from "@t3tools/contracts";
 
 import { WORKTREE_BRANCH_PREFIX } from "./git.ts";
+import { stripTrailingSlashes } from "./path.ts";
 import { graphemeCutIndex } from "./String.ts";
 
 const ALPHANUMERIC = /[\p{L}\p{N}]/u;
@@ -2093,17 +2094,18 @@ function matchReference(
 
 const ITEM_ROUTE = String.raw`\/(?:pulls?|pull-requests|issues?|merge_requests)\/(?:\d+|[a-z][a-z0-9_]*-\d+)(?=[/?#]|$)`;
 const HAS_ITEM_ROUTE = new RegExp(ITEM_ROUTE);
-const LINK = /^(?:https?:\/\/[^\s/]+|[^\s/]+\.[^\s/]+)\/\S+$/;
+const LINK = /^(?:https?:\/\/[^\s/]+|[^\s/][^\s/.]*\.[^\s/]+)\/\S+$/;
 // The last item route wins, so an owner or repo named "issues" is not cut.
 const THROUGH_LAST_ITEM_ROUTE = new RegExp(`^.*${ITEM_ROUTE}`);
 
 // A link without its scheme and anything past the item: ".../pull/12/files?w=1" is ".../pull/12".
 const canonicalLink = (link: string) => {
-  const bare = link
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/[?#].*$/, "")
-    .replace(/\/+$/, "");
+  const bare = stripTrailingSlashes(
+    link
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .split(/[?#]/, 1)[0]!,
+  );
   return THROUGH_LAST_ITEM_ROUTE.exec(bare)?.[0] ?? bare;
 };
 
@@ -2130,7 +2132,7 @@ let lastLinkedItemQuery:
 function parseLinkedItemQuery(normalizedQuery: string): LinkedItemQuery | null {
   if (lastLinkedItemQuery?.query === normalizedQuery) return lastLinkedItemQuery.parsed;
   const query = (exactPhrase(normalizedQuery) ?? normalizedQuery).trim();
-  const number = /^(?:(pr|pull request|pull|issue)\s*)?#?\s*(\d+)$/.exec(query);
+  const number = /^(?:(pr|pull request|pull|issue)\s*)?(?:#\s*)?(\d+)$/.exec(query);
   const parsed: LinkedItemQuery | null = number
     ? { ...(number[1] ? { kind: number[1] === "issue" ? "issue" : "pr" } : {}), key: number[2]! }
     : /^[a-z][a-z0-9_]*-\d+$/.test(query)

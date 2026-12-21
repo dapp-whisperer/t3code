@@ -191,6 +191,7 @@ export function serveWorker<M extends Methods>(handlers: {
     | Transfer<M[K]["output"]>
     | Promise<M[K]["output"] | Transfer<M[K]["output"]>>;
 }) {
+  const methods = new Map(Object.entries(handlers));
   const queue: Request[] = [];
 
   const state: ServerState = { running: false, current: undefined };
@@ -211,12 +212,8 @@ export function serveWorker<M extends Methods>(handlers: {
 
       if (!request) break;
 
-      const handler = handlers[request.method];
-      const controller = new AbortController();
-
-      state.current = { id: request.id, controller };
-
-      if (!handler) {
+      const handler = methods.get(request.method);
+      if (typeof handler !== "function") {
         reply({
           id: request.id,
           ok: false,
@@ -226,6 +223,9 @@ export function serveWorker<M extends Methods>(handlers: {
         });
         continue;
       }
+
+      const controller = new AbortController();
+      state.current = { id: request.id, controller };
 
       // SAFETY: the client sends each method the input its `Methods` entry declares (see `createWorkerClient`).
       const input = request.input as never;

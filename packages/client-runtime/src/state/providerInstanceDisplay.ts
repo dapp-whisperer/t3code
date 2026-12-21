@@ -4,7 +4,7 @@ import {
   type ProviderDriverKind,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { graphemeCutIndex } from "@t3tools/shared/String";
+import { graphemeCutIndex, trimEndChars } from "@t3tools/shared/String";
 
 function humanizeSlug(slug: string): string {
   return slug
@@ -49,7 +49,7 @@ function providerInstanceWords(label: string): string[] {
   const toWords = (text: string) =>
     text
       .split(/\s+/u)
-      .map((word) => word.replace(/^['’]+|['’]+$/gu, ""))
+      .map((word) => trimEndChars(word.replace(/^['’]+/u, ""), "'’"))
       .filter(hasVisibleGlyph);
   let words = toWords(label.normalize("NFC").replace(/[^\P{P}'’]+/gu, " "));
   if (words.length === 1) words = toWords(words[0]!.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2"));

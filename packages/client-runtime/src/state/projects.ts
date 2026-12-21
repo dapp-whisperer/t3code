@@ -5,6 +5,7 @@ import {
   isWindowsDrivePath,
   normalizeProjectPathForComparison,
   normalizeProjectPathForDispatch,
+  stripTrailingSlashes,
 } from "@t3tools/shared/path";
 
 export { normalizeProjectPathForComparison };
@@ -147,7 +148,7 @@ export function resolveProjectPathForDispatch(
 export function isUnrepresentablePickedProjectPath(value: string, platform: string): boolean {
   if (isWindowsPlatform(platform)) return false;
   // Some pickers append a separator: `/srv/demo /` still ends at a folder named `demo `.
-  const path = value.replace(/\/+$/, "");
+  const path = stripTrailingSlashes(value);
   return path !== path.trim();
 }
 

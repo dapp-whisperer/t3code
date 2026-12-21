@@ -111,7 +111,7 @@ function normalizeThemeName(name: string): string {
 }
 
 function themeNameSlug(normalizedName: string): string {
-  return normalizedName.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return normalizedName.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 const NON_LATIN_LETTER_OR_NUMBER = /(?![\p{Script=Latin}0-9])[\p{L}\p{N}]/u;

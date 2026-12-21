@@ -41,10 +41,10 @@ function isSkippedElement(element: Element, inTableCell = false): boolean {
 }
 
 function wrapInlineMarker(content: string, marker: string): string {
-  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(content);
-  const core = match?.[2] ?? "";
+  const core = content.trim();
   if (!core) return content;
-  return `${match?.[1] ?? ""}${marker}${core}${marker}${match?.[3] ?? ""}`;
+  const start = content.length - content.trimStart().length;
+  return `${content.slice(0, start)}${marker}${core}${marker}${content.slice(start + core.length)}`;
 }
 
 // Highlighter spans or newlines identify block code even when its pre wrapper was not copied.

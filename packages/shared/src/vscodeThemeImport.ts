@@ -41,7 +41,7 @@ function encodeGamma(value: number): number {
 }
 
 function parseColorFunction(value: string): VsCodeRgba | null {
-  const match = /^color\(\s*(display-p3|srgb)\s+([^)]+)\)$/i.exec(value);
+  const match = /^color\(\s*(display-p3|srgb)\s([^)]+)\)$/i.exec(value);
   if (!match) return null;
   const [space, body] = [match[1]!.toLowerCase(), match[2]!];
   const [channelPart, alphaPart] = body.split("/");
