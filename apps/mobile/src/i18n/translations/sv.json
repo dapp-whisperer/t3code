@@ -7667,6 +7667,24 @@
     ]
   ],
   "5906e2d9c2a37c35": ["”", ["name"], "” överskrider gränsen på ", ["size"], " för bilagor."],
+  "2aabcddd7a2b2a6b": [
+    "”",
+    ["name"],
+    "” överskrider gränsen på ",
+    ["limit"],
+    " MB för bilagor via T3 Connect. Anslut via LAN eller Tailscale för att bifoga filer på upp till ",
+    ["directLimit"],
+    " GB."
+  ],
+  "41bbc658cf19dbe0": [
+    "”",
+    ["name"],
+    "” överskrider gränsen på ",
+    ["limit"],
+    " MB för bilagor på den här anslutningen. Anslut via LAN eller Tailscale för att bifoga filer på upp till ",
+    ["directLimit"],
+    " GB."
+  ],
   "b4761d662bed1fc9": "Det går inte att forka från det senaste svaret.",
   "7a852a806bf97a90": "Kunde inte nå den miljön via T3 Connect med det här kontot.",
   "2cab5cc58b8bf952": "Versionerna av enhetsverktygen har inte kontrollerats.",
@@ -13230,6 +13248,8 @@
   "5661986afecc9e5e": "Omstyrning · väntar på att läsas",
   "270bc6ec122a3a2f": "Styr om väntar på att agenten läser den när det pågående kommandot är klart",
   "f79d0bbc0cdc88f6": "Styr om",
+  "70e007bc58648755": "Avbrutet",
+  "c200964be0b383bb": "Stoppades innan agenten bekräftade att den läst detta. Meddelandet kanske inte levererades.",
   "ad7ed8b0d622f0f2": "Styrde om den aktiva omgången",
   "90005ecaf617a07c": "Köades först och flyttades sedan upp för att styra om den aktiva omgången",
   "94e2249f07c5618b": "Detaljer om konfiguration av worktree",

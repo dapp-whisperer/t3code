@@ -8,7 +8,7 @@ T4 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).
 
 The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t3code) tracks [upstream main](https://github.com/pingdotgg/t3code/tree/main). The package manager and CLI instructions below refer to upstream builds. Use the desktop release above for these changes.
 
-- **Opt-in telemetry.** Product analytics and relay tracing default to off. Set `T3CODE_TELEMETRY_ENABLED=true` to opt in. `DO_NOT_TRACK=1` and managed policy can still disable them.
+- **Opt-in telemetry.** Product analytics and relay tracing default to off. Choose Minimal or Full in **Settings → General → Privacy & telemetry**, or set `T3CODE_TELEMETRY_ENABLED=true` to opt in on a host. `DO_NOT_TRACK=1` and managed policy can still disable them.
 - **Shared wallpaper.** Place a local JPEG at `apps/web/public/wallpaper.jpg` before building. The image stays out of Git. In **Settings → Appearance**, toggle the wallpaper or adjust its brightness and tint strength. The sidebar adds shading for readability, and the terminal shows the same image behind uncolored cells.
 - **Pi model picker.** Set `e2eeOnly` to `true` in the Pi provider configuration to filter discovered models by the `e2ee-` prefix. The picker prefers Venice’s `e2ee-deepseek-v4-1-flash-1017-abliterated` when available. If no models match, Pi’s default stays available. This filter does not verify encryption.
 - **No GitHub star prompt.** Sending chat messages never triggers a request to star the repository.

@@ -7714,6 +7714,24 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' excede o limite de anexo de ", ["size"], "."],
+  "2aabcddd7a2b2a6b": [
+    "'",
+    ["name"],
+    "' excede o limite de anexo de ",
+    ["limit"],
+    " MB pelo T3 Connect. Conecte-se por LAN ou Tailscale para anexar arquivos de até ",
+    ["directLimit"],
+    " GB."
+  ],
+  "41bbc658cf19dbe0": [
+    "'",
+    ["name"],
+    "' excede o limite de anexo de ",
+    ["limit"],
+    " MB nesta conexão. Conecte-se por LAN ou Tailscale para anexar arquivos de até ",
+    ["directLimit"],
+    " GB."
+  ],
   "b4761d662bed1fc9": "Não é possível criar um fork a partir da última resposta.",
   "7a852a806bf97a90": "Não foi possível acessar esse ambiente pelo T3 Connect com esta conta.",
   "2cab5cc58b8bf952": "As versões das ferramentas de dispositivo não foram verificadas.",
@@ -13347,6 +13365,8 @@
   "5661986afecc9e5e": "Direcionamento · aguardando leitura",
   "270bc6ec122a3a2f": "Direcionamento aguardando o agente lê-lo depois que o comando em execução terminar",
   "f79d0bbc0cdc88f6": "Direcionada",
+  "70e007bc58648755": "Cancelado",
+  "c200964be0b383bb": "Interrompido antes de o agente confirmar a leitura. A mensagem pode não ter sido entregue.",
   "ad7ed8b0d622f0f2": "Direcionou o turno ativo",
   "90005ecaf617a07c": "Estava na fila e depois foi promovido para direcionar o turno ativo",
   "94e2249f07c5618b": "Detalhes da configuração do worktree",

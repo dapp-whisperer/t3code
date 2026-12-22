@@ -4,18 +4,16 @@ import {
   type PullRequestDetail,
 } from "@t3tools/contracts";
 import type { ReviewGuideGenerationInput } from "@t3tools/provider-core/server/textGeneration";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { withoutHtmlComments } from "@t3tools/shared/String";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 
 const SETTLED_REMARK_CHARS = 200;
 
 function oneLine(text: string): string {
   const flat = withoutHtmlComments(text).replace(/\s+/g, " ").trim();
-  if (flat.length <= SETTLED_REMARK_CHARS) return flat;
-  const end = splitsSurrogatePair(flat, SETTLED_REMARK_CHARS)
-    ? SETTLED_REMARK_CHARS - 1
-    : SETTLED_REMARK_CHARS;
-  return `${flat.slice(0, end)}…`;
+  return flat.length <= SETTLED_REMARK_CHARS
+    ? flat
+    : `${graphemePrefix(flat, SETTLED_REMARK_CHARS)}…`;
 }
 
 function settledReviewSummary(activity: PullRequestActivity): string {

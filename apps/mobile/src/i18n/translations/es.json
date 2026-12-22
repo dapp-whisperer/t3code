@@ -7726,6 +7726,24 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' supera el límite de adjuntos de ", ["size"], "."],
+  "2aabcddd7a2b2a6b": [
+    "'",
+    ["name"],
+    "' supera el límite de adjuntos de ",
+    ["limit"],
+    " MB a través de T3 Connect. Conéctate por LAN o Tailscale para adjuntar archivos de hasta ",
+    ["directLimit"],
+    " GB."
+  ],
+  "41bbc658cf19dbe0": [
+    "'",
+    ["name"],
+    "' supera el límite de adjuntos de ",
+    ["limit"],
+    " MB en esta conexión. Conéctate por LAN o Tailscale para adjuntar archivos de hasta ",
+    ["directLimit"],
+    " GB."
+  ],
   "b4761d662bed1fc9": "No se puede bifurcar desde la última respuesta.",
   "7a852a806bf97a90": "No se pudo llegar a ese entorno a través de T3 Connect con esta cuenta.",
   "2cab5cc58b8bf952": "No se han comprobado las versiones de las herramientas del dispositivo.",
@@ -13354,6 +13372,8 @@
   "5661986afecc9e5e": "Redirección · esperando a que se lea",
   "270bc6ec122a3a2f": "Redirección esperando a que el agente la lea cuando termine el comando en ejecución",
   "f79d0bbc0cdc88f6": "Redirigido",
+  "70e007bc58648755": "Cancelado",
+  "c200964be0b383bb": "Se detuvo antes de que el agente confirmara la lectura. Es posible que el mensaje no se haya entregado.",
   "ad7ed8b0d622f0f2": "Redirigió el turno activo",
   "90005ecaf617a07c": "Se puso en cola y luego se promovió para redirigir el turno activo",
   "94e2249f07c5618b": "Detalles de la configuración del worktree",
