@@ -166,7 +166,17 @@ export function scrubErrorTag(name: unknown): string {
 
 // A stack location: V8 writes `at fn (location)` or `at location`, and Safari and Firefox write
 // `fn@location`.
-const STACK_LOCATION = /^(?:at (?:.*\()?|[^\s@]*@)(\S+?):(\d{1,7})(?::\d+)?\)?$/u;
+const STACK_LOCATION = /^(\S+?):(\d{1,7})(?::\d+)?\)?$/u;
+function stackLocation(line: string) {
+  if (line.startsWith("at ")) {
+    const start = Math.max(3, line.lastIndexOf("(") + 1);
+    return STACK_LOCATION.exec(line.slice(start));
+  }
+  const at = line.indexOf("@");
+  if (at === -1 || /\s/u.test(line.slice(0, at))) return null;
+  return STACK_LOCATION.exec(line.slice(at + 1));
+}
+
 // The shapes ingest keeps: a workspace source file or a bundle chunk.
 const APP_FILE =
   /(?:^|\/)((?:apps|packages)\/[a-z0-9-]{1,40}\/src\/[A-Za-z0-9_./-]{1,160}|(?:dist|assets)\/[A-Za-z0-9._-]{1,120})$/u;
@@ -183,17 +193,17 @@ export function extractAppStackFrames(error: unknown, maxFrames = 8): Array<stri
   const messageAt = message === "" ? -1 : stack.indexOf(message);
   if (messageAt !== -1) {
     stack = stack.slice(messageAt + message.length);
-  } else if (message !== "" && !STACK_LOCATION.test(stack.split("\n", 1)[0]!.trim())) {
+  } else if (message !== "" && !stackLocation(stack.split("\n", 1)[0]!.trim())) {
     // A V8 header whose message we cannot find: its lines cannot be told from frames.
     return [];
   }
   const lines = stack.split("\n").map((line) => line.trim().replaceAll("\\", "/"));
   while (lines.at(-1) === "") lines.pop();
-  const first = lines.findLastIndex((line) => !STACK_LOCATION.test(line)) + 1;
+  const first = lines.findLastIndex((line) => !stackLocation(line)) + 1;
   const frames: Array<string> = [];
   for (const line of lines.slice(first)) {
     if (frames.length >= maxFrames) break;
-    const [, location = "", row] = STACK_LOCATION.exec(line) ?? [];
+    const [, location = "", row] = stackLocation(line) ?? [];
     // Dependency frames are not ours. A global install keeps our own bundle under node_modules.
     if (location.includes("/node_modules/") && !location.includes("/node_modules/t3/dist/")) {
       continue;

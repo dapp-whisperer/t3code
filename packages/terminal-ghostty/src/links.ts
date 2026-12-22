@@ -3,6 +3,7 @@
 
 import { parseFileUrlHref, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { trimEndChars } from "@t3tools/shared/String";
 
 export type TerminalLinkKind = "url" | "path";
 
@@ -36,7 +37,7 @@ const URL_PATTERN = new RegExp(
   String.raw`https?://(?:[${WORD}\-.~:/?#@!$&*+,;=%]|\([^\s()]*\)|\[[^\s[\]]*\])+(?<![.,:;!?*])`,
   "giu",
 );
-const FILE_URL_PATTERN = /file:\/\/[^\s"'`<>()]+(?<![.,:;!?*])/giu;
+const FILE_URL_PATTERN = /file:\/\/[^\s"'`<>()]+/giu;
 
 const FIRST_CHAR = String.raw`[${WORD}.~@$+\-]`;
 const TOKEN_START = String.raw`(?<![${WORD}.~@$+\-/\\])`;
@@ -66,7 +67,9 @@ export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
   const links: TerminalLinkMatch[] = [];
   for (const { 0: text, index: start } of line.matchAll(URL_PATTERN))
     links.push({ kind: "url", text, start, end: start + text.length });
-  for (const { 0: url, index: start } of line.matchAll(FILE_URL_PATTERN)) {
+  for (const { 0: candidate, index: start } of line.matchAll(FILE_URL_PATTERN)) {
+    const url = trimEndChars(candidate, ".,:;!?*");
+    if (url.length === "file://".length) continue;
     const text = url.replace(/:(\d+)(?::(\d+))?$/u, (_, row: string, column?: string) =>
       column ? `#L${row}C${column}` : `#L${row}`,
     );

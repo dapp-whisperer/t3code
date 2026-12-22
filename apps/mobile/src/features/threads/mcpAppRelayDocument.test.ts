@@ -12,7 +12,11 @@ type Listener = (event: unknown) => void;
 // Runs the relay page's script against stand-ins for the page, its app frame and React Native.
 function runRelay() {
   const html = mcpAppRelayDocument("https://environment.test/app", "", SECRET, PROOF);
-  const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
+  const parts = html.split("<script>");
+  expect(parts).toHaveLength(2);
+  const body = parts[1]!.split("</script>");
+  expect(body).toHaveLength(2);
+  const script = body[0]!;
   const relayed: Array<unknown> = [];
   const toFrameWindow: Array<unknown> = [];
   const listeners = new Map<string, Listener>();

@@ -36,7 +36,7 @@ const INLINE_MATH_CLOSE = /(?:^|[^\\$]|\\\$)(?:\\\\)*\${2,}(?!\$)[ \t]*[^ \t\r\n
 const SPANNING_BLOCKS: ReadonlyArray<readonly [open: RegExp, close: RegExp]> = [
   [/^ {0,3}<(?:script|pre|style|textarea)(?=[ \t>]|\r?$)/i, /<\/(?:script|pre|style|textarea)>/i],
   // "<!-->" and "<!--->" close themselves, so the closer is searched from just after "<!".
-  [/^ {0,3}<!(?=--)/, /-->/],
+  [/^ {0,3}<!(?=--)/, /--!?>/],
   [/^ {0,3}<\?/, /\?>/],
   [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
   [/^ {0,3}<![A-Za-z]/, />/],

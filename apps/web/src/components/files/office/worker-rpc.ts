@@ -191,7 +191,7 @@ export function serveWorker<M extends Methods>(handlers: {
     | Transfer<M[K]["output"]>
     | Promise<M[K]["output"] | Transfer<M[K]["output"]>>;
 }) {
-  const methods = new Map(Object.entries(handlers));
+  const methods = Object.entries<(input: never, signal: AbortSignal) => unknown>(handlers);
   const queue: Request[] = [];
 
   const state: ServerState = { running: false, current: undefined };
@@ -212,7 +212,7 @@ export function serveWorker<M extends Methods>(handlers: {
 
       if (!request) break;
 
-      const handler = methods.get(request.method);
+      const handler = methods.find(([name]) => name === request.method)?.[1];
       if (typeof handler !== "function") {
         reply({
           id: request.id,

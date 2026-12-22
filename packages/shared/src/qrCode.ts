@@ -241,8 +241,12 @@ export class QrCode {
   }
 
   private setFunctionModule(x: int, y: int, isDark: boolean): void {
-    this.modules[y]![x] = isDark;
-    this.isFunction[y]![x] = true;
+    assert(Number.isInteger(x) && x >= 0 && x < this.size);
+    assert(Number.isInteger(y) && y >= 0 && y < this.size);
+    const row = this.modules.at(y)!;
+    const flags = this.isFunction.at(y)!;
+    row[x] = isDark;
+    flags[x] = true;
   }
 
   private addEccAndInterleave(data: Readonly<Array<byte>>): Array<byte> {

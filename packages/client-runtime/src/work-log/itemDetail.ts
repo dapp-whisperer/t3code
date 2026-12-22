@@ -208,9 +208,6 @@ export function toolArgumentLanguage(
   return (/^[[{]/.test(text) || text.includes("\n")) && isJsonToolText(text) ? "json" : null;
 }
 
-// Strings match whole so numbers inside them are skipped. Scan only parsed JSON: every string closes.
-const JSON_TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|[{}[\]]|(-?\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?/g;
-
 /** Normalizes a decimal to `<sign><digits>e<exponent>` so `1.50` and `15e-1` compare equal. */
 function decimalKey(number: string): string {
   const [, sign = "", whole = "", fraction = "", exponent = "0"] =
@@ -228,14 +225,27 @@ function decimalKey(number: string): string {
  */
 function hasLossyJson(json: string): boolean {
   const objectKeys: Array<{ keys: Set<unknown>; lastIndex: number } | null> = [];
-  for (const [token, string, colon, mantissa] of json.matchAll(JSON_TOKEN)) {
+  const tokens = /["{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  for (let match = tokens.exec(json); match; match = tokens.exec(json)) {
+    const token = match[0];
     if (token === "{" || token === "[") {
       objectKeys.push(token === "{" ? { keys: new Set(), lastIndex: -1 } : null);
-    } else if (token === "}" || token === "]") objectKeys.pop();
-    else if (string !== undefined && colon !== undefined) {
+      continue;
+    }
+    if (token === "}" || token === "]") {
+      objectKeys.pop();
+      continue;
+    }
+    if (token === '"') {
+      // Only parsed JSON reaches here. Skip each entire string, including escaped quotes.
+      let end = tokens.lastIndex;
+      while (end < json.length && json[end] !== '"') end += json[end] === "\\" ? 2 : 1;
+      tokens.lastIndex = end + 1;
+      let next = tokens.lastIndex;
+      while (next < json.length && /\s/.test(json[next]!)) next++;
       const object = objectKeys.at(-1);
-      if (object) {
-        const key = parseJson(string);
+      if (object && json[next] === ":") {
+        const key = parseJson(json.slice(match.index, tokens.lastIndex));
         if (object.keys.has(key)) return true;
         object.keys.add(key);
         const index =
@@ -245,8 +255,8 @@ function hasLossyJson(json: string): boolean {
         if (index < object.lastIndex) return true;
         object.lastIndex = index;
       }
+      continue;
     }
-    if (mantissa === undefined) continue;
     const value = Number(token);
     if (
       !Number.isFinite(value) ||

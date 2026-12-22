@@ -84,10 +84,30 @@ describe("terminatePosixOwnedProcessTree", () => {
       populated: () => false,
       remove: () => undefined,
     };
+    const wrapperArgs = (
+      target: AcpSessionRuntime.AcpLinuxCgroupLease,
+      command: "/bin/sh" | "/nonexistent-t3-probe",
+      args: string[],
+    ) => {
+      const expected = [
+        "-c",
+        AcpSessionRuntime.LINUX_CGROUP_WRAPPER_SCRIPT,
+        "t3-acp-cgroup-wrapper",
+        target.path,
+        target.relativePath,
+        command,
+        ...args,
+      ];
+      expect(AcpSessionRuntime.wrapCommandForLinuxCgroup(target, command, args)).toEqual({
+        command: "/bin/sh",
+        args: expected,
+      });
+      return expected;
+    };
     const shellEnv = { PATH: "/usr/bin:/bin" };
     const packagedExecPath = vi.spyOn(process, "execPath", "get").mockReturnValue("/bin/sh");
     try {
-      const wrapped = AcpSessionRuntime.wrapCommandForLinuxCgroup(lease, "/bin/sh", [
+      const wrapped = wrapperArgs(lease, "/bin/sh", [
         "-c",
         'printf "%s\\n" "$0" "$1" "$2" "$3" "${ELECTRON_RUN_AS_NODE-}" "${T3_ACP_CGROUP_WRAPPER-}" > "$4"',
         "packaged-target",
@@ -96,7 +116,7 @@ describe("terminatePosixOwnedProcessTree", () => {
         'double"quote',
         outputPath,
       ]);
-      const result = NodeChildProcess.spawnSync(wrapped.command, wrapped.args, {
+      const result = NodeChildProcess.spawnSync("/bin/sh", wrapped, {
         encoding: "utf8",
         env: {
           ...shellEnv,
@@ -112,35 +132,27 @@ describe("terminatePosixOwnedProcessTree", () => {
         /^\d+\n$/,
       );
 
-      const mismatch = AcpSessionRuntime.wrapCommandForLinuxCgroup(
+      const mismatch = wrapperArgs(
         { ...lease, relativePath: "/not-the-current-cgroup" },
         "/bin/sh",
         ["-c", 'printf executed > "$0"', outputPath],
       );
       NodeFS.rmSync(outputPath);
-      const mismatchResult = NodeChildProcess.spawnSync(mismatch.command, mismatch.args, {
+      const mismatchResult = NodeChildProcess.spawnSync("/bin/sh", mismatch, {
         env: shellEnv,
         encoding: "utf8",
       });
       expect(mismatchResult.status, mismatchResult.stderr).toBe(126);
       expect(NodeFS.existsSync(outputPath)).toBe(false);
 
-      const missingTarget = AcpSessionRuntime.wrapCommandForLinuxCgroup(
-        lease,
-        "/nonexistent-t3-probe",
-        [],
-      );
-      const missingTargetResult = NodeChildProcess.spawnSync(
-        missingTarget.command,
-        missingTarget.args,
-        {
-          env: shellEnv,
-          encoding: "utf8",
-        },
-      );
+      const missingTarget = wrapperArgs(lease, "/nonexistent-t3-probe", []);
+      const missingTargetResult = NodeChildProcess.spawnSync("/bin/sh", missingTarget, {
+        env: shellEnv,
+        encoding: "utf8",
+      });
       expect(missingTargetResult.status, missingTargetResult.stderr).toBe(125);
       // dash runs EXIT traps after failed exec; bash does not, so exercise both.
-      const missingTargetBash = NodeChildProcess.spawnSync("bash", missingTarget.args, {
+      const missingTargetBash = NodeChildProcess.spawnSync("bash", missingTarget, {
         env: shellEnv,
         encoding: "utf8",
       });

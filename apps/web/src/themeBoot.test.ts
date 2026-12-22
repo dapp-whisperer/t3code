@@ -20,9 +20,10 @@ import {
 const THEME_STORAGE_KEY = "t3code:theme";
 
 const bootScript = (() => {
-  const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
-  if (!match?.[1]) throw new Error("Could not find the inline boot script in index.html");
-  return match[1];
+  const parts = indexHtml.split("<script>")[1]?.split("</script>", 2);
+  if (!parts?.[0] || parts.length !== 2)
+    throw new Error("Could not find the inline boot script in index.html");
+  return parts[0];
 })();
 
 type BootResult = {

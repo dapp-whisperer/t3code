@@ -6,6 +6,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import { stripMarkdownLinks } from "@t3tools/shared/markdownLinks";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
 import { resolveModelShortName } from "../providerClients.ts";
@@ -208,12 +209,7 @@ const CHILD_TASK_ENDED = /^Child task ended with status\b/i;
 function markdownText(markdown: string): string {
   if (!/[[#*`_-]/.test(markdown)) return markdown;
   return (
-    markdown
-      // Brackets that are no link are matched and kept whole: retrying from each `[` is quadratic.
-      .replace(
-        /!?\[([^\]]+)(?:$|\](\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\))?)/g,
-        (match, label: string, destination?: string) => (destination === undefined ? match : label),
-      )
+    stripMarkdownLinks(markdown)
       .replace(/^[ \t]*[-*][ \t]+/gm, "")
       .replace(/^[ \t]{0,3}#{1,6}[ \t]+(?=\S)/gm, "")
       // Odd parts are code spans, where `*` and `_` are literal.

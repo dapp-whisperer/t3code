@@ -107,7 +107,9 @@ function attribute(tag: string, name: string): string | null {
 
 function markdownDestination(url: string): string {
   const normalized = url.replace(/[\r\n]/g, "");
-  const escaped = normalized.replace(/&/g, isWindowsAbsolutePath(normalized) ? "&amp;" : "\\&");
+  const escaped = isWindowsAbsolutePath(normalized)
+    ? normalized.replaceAll("&", "&amp;")
+    : normalized.replace(/[\\&]/g, "\\$&");
   return `<${escaped.replace(/</g, "%3C").replace(/>/g, "%3E").replace(/\|/g, "%7C")}>`;
 }
 
@@ -202,16 +204,15 @@ function rubyMarkdown(tags: readonly string[]): TagReplacements {
   return { pending: replacements, next: 0 };
 }
 
-const RUBY_TAGS = /(?:<\/?(?:ruby|rt|rp)(?:[\s/][^>]*)?>)*/iy;
+const RUBY_TAG_AT_CURSOR = /<\/?(?:ruby|rt|rp)(?:[\s/][^<>]*)?>/iy;
 
 // A space before a closing `**`, `*` or `~~` would stop it closing, and so would `)` before
 // a letter, so a zero-width space stands between them.
 function readingEnd(text: string, index: number, following?: { text: string; index: number }) {
-  RUBY_TAGS.lastIndex = index;
-  RUBY_TAGS.test(text);
-  if (RUBY_TAGS.lastIndex >= text.length && following)
-    return readingEnd(following.text, following.index);
-  const next = text[RUBY_TAGS.lastIndex];
+  RUBY_TAG_AT_CURSOR.lastIndex = index;
+  while (RUBY_TAG_AT_CURSOR.test(text)) index = RUBY_TAG_AT_CURSOR.lastIndex;
+  if (index >= text.length && following) return readingEnd(following.text, following.index);
+  const next = text[index];
   if (next === undefined || /\s/.test(next)) return ")";
   return /[*_~]/.test(next) ? ")\u200B" : ") ";
 }

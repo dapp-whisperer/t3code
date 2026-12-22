@@ -57,12 +57,8 @@ const CHARACTER_REFERENCE = /&(?=#?[A-Za-z0-9]+;)/g;
 
 export function markdownImageCopy(alt: string, src: string, title: string | undefined): string {
   const escapedAlt = alt
-    .replaceAll("\\", "\\\\")
-    .replaceAll("[", "\\[")
-    .replaceAll("]", "\\]")
-    .replaceAll("<", "\\<")
-    // Alt text is plain, so its emphasis, code and math marks were literal.
-    .replace(/[*_`~$]/g, "\\$&")
+    // Escape literal markup and backslashes in one pass so no added escape is escaped again.
+    .replace(/[\\[\]<*_`~$]/g, "\\$&")
     .replace(CHARACTER_REFERENCE, "\\&")
     // Escapes after a bare drive colon would paste back literally; `C\:` opts out of that.
     .replace(DRIVE_COLON, "$1$2\\:");

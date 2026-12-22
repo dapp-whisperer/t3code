@@ -54,9 +54,9 @@ it("rejects invalid setup credentials before installing anything and never print
 it("installs without masking .profile and configures CI through bash", async () => {
   const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "task-cache-login-"));
   const server = NodeHttp.createServer((_request, response) => response.writeHead(204).end());
-  const run = (args: string[], env: NodeJS.ProcessEnv) =>
+  const run = ([command, ...args]: ["node" | "bash", ...string[]], env: NodeJS.ProcessEnv) =>
     new Promise<string>((resolve, reject) => {
-      const child = NodeChildProcess.spawn(args[0]!, args.slice(1), {
+      const child = NodeChildProcess.spawn(command === "bash" ? "bash" : process.execPath, args, {
         env: { PATH: process.env.PATH, ...env, HOME: home },
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -81,11 +81,7 @@ it("installs without masking .profile and configures CI through bash", async () 
       "{partial",
     );
     await run(
-      [
-        process.execPath,
-        NodePath.join(import.meta.dirname, "../scripts/install.ts"),
-        "--non-interactive",
-      ],
+      ["node", NodePath.join(import.meta.dirname, "../scripts/install.ts"), "--non-interactive"],
       {
         T3_CACHE_SETUP_URL: `http://127.0.0.1:${address.port}/projects/test`,
         T3_CACHE_SETUP_NAME: "maria",
@@ -97,7 +93,7 @@ it("installs without masking .profile and configures CI through bash", async () 
       "EXISTING_PROFILE=preserved",
     );
     const githubEnv = NodePath.join(home, "github-env");
-    await run([process.execPath, NodePath.join(import.meta.dirname, "../scripts/install-ci.ts")], {
+    await run(["node", NodePath.join(import.meta.dirname, "../scripts/install-ci.ts")], {
       T3_TASK_CACHE_READ_TOKEN: "read-only-fixture-token-01234567890123456789",
       GITHUB_REPOSITORY: "pingdotgg/t3code",
       GITHUB_ACTIONS: "true",
@@ -124,11 +120,7 @@ it("installs without masking .profile and configures CI through bash", async () 
       '. "$HOME/.config/t3-task-cache/env"\n',
     );
     await run(
-      [
-        process.execPath,
-        NodePath.join(import.meta.dirname, "../scripts/install.ts"),
-        "--uninstall",
-      ],
+      ["node", NodePath.join(import.meta.dirname, "../scripts/install.ts"), "--uninstall"],
       {},
     );
     expect(await NodeFSP.readdir(home)).not.toContain(".bash_profile");
@@ -143,7 +135,7 @@ it("installs without masking .profile and configures CI through bash", async () 
     );
     const remaining = await run(
       [
-        process.execPath,
+        "node",
         "--import",
         NodePath.join(home, ".local/share/t3-task-cache/preload.mjs"),
         "-e",

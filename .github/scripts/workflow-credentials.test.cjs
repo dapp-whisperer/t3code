@@ -182,7 +182,7 @@ test("a fork preview request names the commit where the reviewer reads it", asyn
   assert.equal(named.failed, "");
   assert.deepEqual(named.comments, [named.summary]);
   assert.ok(named.summary.includes(`https://github.example/example/app/pull/7/commits/${sha}`));
-  assert.ok(named.summary.includes("https://github.example/example/app/actions/runs/99"));
+  assert.match(named.summary, /https:\/\/github\.example\/example\/app\/actions\/runs\/99\b/);
   // Quoted, or YAML would end the title at the " #".
   assert.match(
     read("workflows/mobile-eas-preview-fork.yml"),

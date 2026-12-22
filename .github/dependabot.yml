@@ -3,6 +3,9 @@ updates:
   # Security updates stay enabled in the fork settings. Suppress routine version PRs.
   - package-ecosystem: npm
     directory: /
+    # Read-only upstream snapshots are outside the application workspace.
+    exclude-paths:
+      - ".repos/**"
     schedule:
       interval: daily
     open-pull-requests-limit: 0

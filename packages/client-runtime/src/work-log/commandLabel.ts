@@ -303,11 +303,10 @@ function shellPayloadProgram(
   }
 }
 
-const QUOTED_DEFAULT_PARAM = /(?:[A-Za-z_]\w*(?:\[[^\]${]*\])?|\d+|[*@#?$!-]):?[-=+?]/uy;
+const QUOTED_DEFAULT_PARAM = /^(?:[A-Za-z_]\w*(?:\[[^\]${]*\])?|\d+|[*@#?$!-]):?[-=+?]/u;
 
 function quotedParamFrame(text: string, braceIndex: number) {
-  QUOTED_DEFAULT_PARAM.lastIndex = braceIndex + 1;
-  return QUOTED_DEFAULT_PARAM.test(text) ? '"}' : "}";
+  return QUOTED_DEFAULT_PARAM.test(text.slice(braceIndex + 1)) ? '"}' : "}";
 }
 
 type ShellSyntax = {

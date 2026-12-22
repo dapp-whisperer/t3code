@@ -11,9 +11,13 @@ describe("native device stream document", () => {
       configuration,
       "var T3DeviceStream={start(input){return input}};",
     );
-    const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
-    expect(html.match(/<script>/g)).toHaveLength(1);
-    const input: unknown = NodeVM.runInNewContext(script!, { window: { addEventListener() {} } });
+    const parts = html.split("<script>");
+    expect(parts).toHaveLength(2);
+    const script = parts[1]!.split("</script>");
+    expect(script).toHaveLength(2);
+    const input: unknown = NodeVM.runInNewContext(script[0]!, {
+      window: { addEventListener() {} },
+    });
     expect(input).toEqual({ deviceId, ticket: "<ticket>" });
   });
 });

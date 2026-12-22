@@ -46,7 +46,7 @@ const fencedCode = (char: "`" | "~", name: string) => {
 // A code span may wrap lines until its paragraph ends: a blank line, heading, list item, fence, rule,
 // setext underline, or deeper blockquote.
 const SPAN_BREAK_LINE =
-  /[ \t>]*(?:\r?$|#{1,6}(?:[ \t]|\r?$)|(?:[-*+]|\d{1,9}[.)])[ \t]|`{3,}[^`\r\n]*\r?$|~{3,})/my;
+  /^[ \t>]*(?:$|#{1,6}(?:[ \t]|$)|(?:[-*+]|\d{1,9}[.)])[ \t]|`{3,}[^`]*$|~{3,})/;
 const LINE_PREFIX = /([ \t]*)(>|(?:[-*+]|\d{1,9}[.)])[ \t]+)?/y;
 const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\r?$/;
 const SETEXT_UNDERLINE = /^(?:-+|=+)[ \t]*\r?$/;
@@ -144,7 +144,11 @@ function codeSpanLines(markdown: string) {
       breaksSpan ||
       /^(?:[ \t\r]*$|[ \t]*#{1,6}(?:[ \t]|$)|[ \t]*`{3,}[^`]*$|[ \t]*~{3,})/.test(content);
     const effectiveDepth = endsParagraph || hasList ? depth : Math.max(depth, paragraphDepth ?? 0);
-    lines.push({ start, depth: effectiveDepth, breaksSpan });
+    lines.push({
+      start,
+      depth: effectiveDepth,
+      breaksSpan: breaksSpan || SPAN_BREAK_LINE.test(line),
+    });
     paragraphDepth = endsParagraph ? undefined : effectiveDepth;
     start = ending ? endings.lastIndex : markdown.length;
   }
@@ -167,9 +171,8 @@ function findCodeSpanEnd(
       i = runEnd - 1;
     } else if (i + 1 === lines[lineIndex + 1]?.start) {
       lineIndex++;
-      SPAN_BREAK_LINE.lastIndex = i + 1;
       const line = lines[lineIndex]!;
-      if (SPAN_BREAK_LINE.test(markdown) || line.breaksSpan || line.depth > openDepth) return -1;
+      if (line.breaksSpan || line.depth > openDepth) return -1;
     }
   }
   return -1;

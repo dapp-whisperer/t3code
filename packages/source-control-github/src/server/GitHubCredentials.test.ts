@@ -73,7 +73,7 @@ function harness(
         };
       }
       // gh hands the enterprise variables to every host but github.com.
-      const fromEnterpriseEnv = input.args.includes("github.com")
+      const fromEnterpriseEnv = input.args.some((arg) => arg === "github.com")
         ? undefined
         : ENTERPRISE_TOKEN_VARIABLES.map(
             (name) =>

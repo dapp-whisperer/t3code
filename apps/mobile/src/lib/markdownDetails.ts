@@ -1,3 +1,4 @@
+import { markupLabelText } from "@t3tools/shared/String";
 import type { RootContent } from "mdast";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -24,7 +25,6 @@ const ATTRIBUTE =
   /([^\t\n\f\r <>/][^\t\n\f\r <>/=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\t\n\f\r >]+))?/g;
 // A quoted attribute value may hold `>`, as in the tags `markdownHtmlTags` finds.
 const SUMMARY = /^\s*<summary\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/summary\s*>/i;
-const SUMMARY_INNER_TAG = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g;
 
 /**
  * Splits top-level `<details>` blocks out of chat Markdown so they can render as folds.
@@ -94,9 +94,7 @@ export function splitMarkdownDetails(
     let body = markdown.slice(fold.openTagEnd, fold.end - fold.closeTagLength);
     const summary = SUMMARY.exec(body);
     if (summary) body = body.slice(summary[0].length);
-    const label = summary
-      ? decodeHtmlEntities(summary[1]!.replace(SUMMARY_INNER_TAG, "")).trim()
-      : "";
+    const label = summary ? decodeHtmlEntities(markupLabelText(summary[1]!)).trim() : "";
     segments.push({
       kind: "details",
       summary:

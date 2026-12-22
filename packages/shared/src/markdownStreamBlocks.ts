@@ -122,26 +122,29 @@ function saveStreamCheckpoint(replacedIndex: number, next: StreamBlockCheckpoint
 }
 
 // An odd run of backslashes escapes one backtick of an opening run; a closing run is never escaped.
-function stripCodeSpans(line: string): string {
+export function replaceCodeSpans(line: string, replace: (code: string) => string): string {
   const runEndByLength = new Map<number, number>();
-  const spanEndByOpen = new Map<number, number>();
+  const spans: Array<{ open: number; end: number; delimiter: number }> = [];
   for (const { 0: ticks, index } of Array.from(line.matchAll(/`+/g)).reverse()) {
     let slashes = 0;
     while (line[index - slashes - 1] === "\\") slashes++;
     const open = index + (slashes % 2);
-    const spanEnd = runEndByLength.get(index + ticks.length - open);
-    if (spanEnd !== undefined) spanEndByOpen.set(open, spanEnd);
+    const delimiter = index + ticks.length - open;
+    const end = runEndByLength.get(delimiter);
+    if (end !== undefined) spans.push({ open, end, delimiter });
     runEndByLength.set(ticks.length, index + ticks.length);
   }
   let kept = "";
   let from = 0;
-  for (const [open, spanEnd] of Array.from(spanEndByOpen).reverse()) {
+  for (const { open, end, delimiter } of spans.reverse()) {
     if (open < from) continue;
-    kept += line.slice(from, open);
-    from = spanEnd;
+    kept += line.slice(from, open) + replace(line.slice(open + delimiter, end - delimiter));
+    from = end;
   }
   return kept + line.slice(from);
 }
+
+const stripCodeSpans = (line: string) => replaceCodeSpans(line, () => "");
 
 interface ScanResult {
   readonly blocks: MarkdownStreamBlocks;

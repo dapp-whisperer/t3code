@@ -21,6 +21,7 @@ import type {
   IssueTemplate,
   PullRequestState,
 } from "@t3tools/contracts";
+import { markupLabelText } from "@t3tools/shared/String";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import type { TrackerIssueSummary } from "@t3tools/source-control-core/server/IssueTracker";
 
@@ -252,9 +253,13 @@ function toSystemEvent(
   // GitLab 17.11+ uses HTML <code class="idiff"> diffs; older notes used **…** with {-…-}/{+…+}.
   if (/^<(?:p|div)>changed title\b/.test(text)) {
     const html = / to <code class="idiff">(.*?)<\/code><\/(?:p|div)>$/s.exec(text)?.[1];
-    const detail = html
-      ?.replace(/<[^<>]*>/g, "")
-      .replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITY[m.slice(1, -1)] ?? m);
+    const detail =
+      html === undefined
+        ? undefined
+        : markupLabelText(html).replace(
+            /&(?:amp|lt|gt|quot|#39);/g,
+            (m) => ENTITY[m.slice(1, -1)] ?? m,
+          );
     return { kind: "renamed", detail: trimmed(detail) };
   }
   if (text.startsWith("changed title")) {

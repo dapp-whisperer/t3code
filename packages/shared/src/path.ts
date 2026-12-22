@@ -226,8 +226,37 @@ export function isHostPath(value: string): boolean {
 
 // Finder and Explorer copy a path ready for a shell: `'/a b'`, `/a\'s\ b`, or `"C:\a b"`.
 // Explorer's `"C:\"` ends in a backslash, so Windows paths are matched before shell escapes are.
-const QUOTED_PATH_AT_END =
-  /(?:'((?:[^']|'\\'')+)'|"([a-zA-Z]:[^"]*|\\\\[^"]*)"|"((?:[^"\\]|\\[\s\S])+)")\s*$/;
+function quotedPathAtEnd(text: string) {
+  const trimmed = text.trimEnd();
+  const quote = trimmed.at(-1);
+  if (quote !== "'" && quote !== '"') return null;
+  const end = trimmed.length - 1;
+  let start = trimmed.lastIndexOf(quote, end - 1);
+  if (start < 0 || start >= end) return null;
+  if (quote === "'") {
+    while (start >= 4 && trimmed.slice(start - 3, start + 1) === "'\\''") {
+      const earlier = trimmed.lastIndexOf(quote, start - 4);
+      if (earlier < 0) break;
+      start = earlier;
+    }
+    return { start, path: trimmed.slice(start + 1, end).replaceAll("'\\''", "'") };
+  }
+  const raw = trimmed.slice(start + 1, end);
+  if (isWindowsAbsolutePath(raw)) return { start, path: raw };
+  let last = end;
+  while (trimmed[last - 1] === "\\") last--;
+  if ((end - last) % 2 !== 0) return null;
+  while (start > 0) {
+    let before = start;
+    while (trimmed[before - 1] === "\\") before--;
+    if ((start - before) % 2 === 0) break;
+    const earlier = trimmed.lastIndexOf(quote, before - 1);
+    if (earlier < 0) break;
+    start = earlier;
+  }
+  return { start, path: trimmed.slice(start + 1, end).replace(DOUBLE_QUOTED_ESCAPE, "$1") };
+}
+
 const SHELL_ESCAPE = /\\([\s'"\\()[\]{}<>|&;$`!*?#~^=,])/g;
 // Inside POSIX double quotes a backslash only escapes these; `"\q"` keeps its backslash.
 const DOUBLE_QUOTED_ESCAPE = /\\(["\\$`])/g;
@@ -247,15 +276,10 @@ export function resolvePastedPath(previous: string, next: string): string {
     : previous.startsWith(next);
   if (isTyping) return next;
 
-  const match = QUOTED_PATH_AT_END.exec(next);
+  const match = quotedPathAtEnd(next);
   // Text before the quote that wasn't in the box is a search, not a folder to paste after.
-  if (match && previous.startsWith(next.slice(0, match.index).trimEnd())) {
-    const quoted =
-      match[1]?.replaceAll("'\\''", "'") ??
-      match[2] ??
-      match[3]?.replace(DOUBLE_QUOTED_ESCAPE, "$1") ??
-      "";
-    if (isPastedFolderPath(quoted)) return quoted;
+  if (match && previous.startsWith(next.slice(0, match.start).trimEnd())) {
+    if (isPastedFolderPath(match.path)) return match.path;
   }
 
   // Without a trailing separator, `/a` then `/a/b` is a longer path, not one pasted after a folder.

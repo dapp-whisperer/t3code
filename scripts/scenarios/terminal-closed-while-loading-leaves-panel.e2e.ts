@@ -28,11 +28,13 @@ test(
       const sockets = new WeakSet<WebSocket>();
       const send = WebSocket.prototype.send;
       WebSocket.prototype.send = function (data) {
-        const attach =
-          typeof data === "string"
-            ? /"terminal\.attach".*?"terminalId":"([^"]+)"/.exec(data)
-            : null;
-        if (attach) observed.attached.push(attach[1]!);
+        if (typeof data === "string") {
+          const attach = data.indexOf('"terminal.attach"');
+          if (attach !== -1) {
+            const id = /"terminalId":"([^"]+)"/.exec(data.slice(attach))?.[1];
+            if (id) observed.attached.push(id);
+          }
+        }
         if (!sockets.has(this)) {
           sockets.add(this);
           this.addEventListener("message", (event) => {

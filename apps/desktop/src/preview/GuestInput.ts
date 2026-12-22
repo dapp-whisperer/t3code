@@ -36,7 +36,11 @@ const FOCUSED_UNREADABLE_FRAME = `function () {
 }`;
 
 /** Electron runs editing commands only for CDP keys; exclude clipboard commands to preserve the user's clipboard. */
-const EDITING_COMMANDS = new Set(["selectAll", "undo", "redo"]);
+const EDITING_COMMANDS = new Map([
+  ["selectAll", 'doc?.execCommand("selectAll");'],
+  ["undo", 'doc?.execCommand("undo");'],
+  ["redo", 'doc?.execCommand("redo");'],
+]);
 
 /** The queued key's keydown watch, read once its key events have reached the page. */
 const KEY_DOWN = "globalThis.__t3PreviewKeyDown";
@@ -492,7 +496,7 @@ const sendKeyCommand = async (
         commands.length === 0
           ? "function () { return 0; }"
           : `function () { if (${release}?.event?.defaultPrevented) return 0; const doc = (${FOCUSED_DOCUMENT}).call(this);
-              for (const name of ${JSON.stringify(commands)}) doc?.execCommand(name); return 0; }`,
+              ${commands.map((name) => EDITING_COMMANDS.get(name)).join("")} return 0; }`,
         document,
       );
       return {};

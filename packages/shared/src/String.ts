@@ -167,3 +167,15 @@ export function withoutHtmlComments(text: string): string {
   parts.push(text.slice(start));
   return parts.join("");
 }
+
+/** Extract text for plain-text labels. The result can contain literal angle brackets. */
+export function markupLabelText(input: string, marker: (tag: string) => string = () => ""): string {
+  const tags = /<[a-z!/](?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+  let result = "";
+  let start = 0;
+  for (const tag of input.matchAll(tags)) {
+    result += input.slice(start, tag.index) + marker(tag[0]);
+    start = tag.index + tag[0].length;
+  }
+  return result + input.slice(start);
+}
