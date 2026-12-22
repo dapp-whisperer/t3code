@@ -94,23 +94,24 @@ case "$tool" in
   electron)
     electron=$(jq -er '.dependencies.electron|select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' apps/desktop/package.json)
     curl -fsSL --retry 3 https://releases.electronjs.org/releases.json -o "$dir/releases"
-    runtime=$(jq -er --arg version "$electron" '
-      .[]|select(.version==$version)|[.chrome,.node]|select(all(.[];test("^[0-9]+([.][0-9]+){2,3}$")))|@tsv
+    runtime=$(jq -ser --arg version "$electron" '
+      select(length == 1) | [.[0][] | select(.version == $version)] | select(length == 1) |
+      .[0] | [.chrome,.node]|select(all(.[];test("^[0-9]+([.][0-9]+){2,3}$")))|@tsv
     ' "$dir/releases")
     read -r chrome node <<<"$runtime"
     # Chromium findings matched via Chrome require applicability review.
     printf '%s\n' "cpe:/a:electronjs:electron:$electron" "cpe:/a:google:chrome:$chrome" "cpe:/a:nodejs:node.js:$node" >"$dir/cpes"
     grype "cpes:$dir/cpes" -o json >"$dir/report"
-    jq -e '(.matches|type=="array") and .descriptor.db.status.valid==true' "$dir/report" >/dev/null
-    db=$(jq -er '.descriptor.db.status.built|select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}"))|.[:10]' "$dir/report")
-    count=$(jq '.matches|length' "$dir/report")
-    known=$(jq '[.matches[]|select(.vulnerability.knownExploited|length>0)]|length' "$dir/report")
-    summary="$electron Chromium $chrome Node $node, $count CPE candidates ($known KEV) need review, DB $db"
-    if ((known)) || jq -e 'any(.matches[]; .vulnerability.severity!="Low" and .vulnerability.severity!="Negligible")' "$dir/report" >/dev/null; then
+    here=$(dirname "$0")
+    counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
+      --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
+    read -r count known blocked fixed db <<<"$counts"
+    summary="$electron Chromium $chrome Node $node, $count CPE candidates ($blocked blocking, $known KEV), $fixed verified fixes, DB $db"
+    if ((blocked)); then
       status=blocked
       exit 1
     fi
-    if ((count)); then status=review; exit 0; fi
+    if ((count || fixed)); then status=review; exit 0; fi
     ;;
   *) exit 1 ;;
 esac

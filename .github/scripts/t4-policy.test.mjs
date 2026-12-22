@@ -1,4 +1,5 @@
 import * as NodeAssert from "node:assert";
+import * as NodeChildProcess from "node:child_process";
 import * as NodeTest from "node:test";
 import { findings } from "./t4-policy.mjs";
 import { changedFile, identify, validateRefs, verifyLock } from "./t4-repair.mjs";
@@ -122,5 +123,78 @@ NodeTest.test("an exploited low severity alias blocks despite a time-limited exc
       time,
     )[0].status,
     "blocked",
+  );
+});
+
+NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE and issue", () => {
+  const chrome = "156.0.8078.159";
+  const artifact = {
+    name: "chrome",
+    version: chrome,
+    cpes: [`cpe:2.3:a:google:chrome:${chrome}:*:*:*:*:*:*:*`],
+  };
+  const backport = {
+    namespace: "nvd:cpe",
+    severity: "Medium",
+    id: "CVE-2026-121038",
+    urls: ["https://issues.chromium.org/issues/568903801"],
+  };
+  const exploited = {
+    ...backport,
+    id: "CVE-2026-125350",
+    urls: ["https://issues.chromium.org/issues/582442907"],
+    knownExploited: [{ cve: "CVE-2026-125350" }],
+  };
+  const scan = (matches, electron = "45.8.2", node = "24.24.0") =>
+    NodeChildProcess.execFileSync(
+      "jq",
+      [
+        "-ser",
+        "--arg",
+        "electron",
+        electron,
+        "--arg",
+        "chrome",
+        chrome,
+        "--arg",
+        "node",
+        node,
+        "--slurpfile",
+        "patches",
+        "electron-45.8.2.json",
+        "-f",
+        "electron.jq",
+      ],
+      {
+        cwd: new URL("../actions/t4-source/", import.meta.url),
+        input: JSON.stringify({
+          descriptor: { db: { status: { valid: true, built: "2026-12-22T06:20:55Z" } } },
+          matches,
+        }),
+        encoding: "utf8",
+      },
+    ).trim();
+  const verified = [
+    { artifact, vulnerability: backport },
+    { artifact, vulnerability: exploited },
+  ];
+  NodeAssert.strict.equal(scan(verified), "0\t0\t0\t2\t2026-12-22");
+  NodeAssert.strict.equal(scan(verified, "45.8.3"), "2\t1\t2\t0\t2026-12-22");
+  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "2\t1\t2\t0\t2026-12-22");
+  NodeAssert.strict.equal(
+    scan([
+      { artifact: { ...artifact, cpes: [] }, vulnerability: backport },
+      { artifact, vulnerability: { ...backport, namespace: "github:npm" } },
+      { artifact, vulnerability: { ...backport, knownExploited: [{ cve: backport.id }] } },
+      { artifact, vulnerability: { ...exploited, urls: backport.urls } },
+      { artifact, vulnerability: { ...exploited, knownExploited: [{ cve: backport.id }] } },
+      { artifact, vulnerability: { ...backport, urls: [...backport.urls, ...exploited.urls] } },
+      { artifact, vulnerability: { ...backport, id: "CVE-2026-99999", severity: "Low" } },
+    ]),
+    "7\t3\t6\t0\t2026-12-22",
+  );
+  NodeAssert.strict.throws(() => scan(null));
+  NodeAssert.strict.throws(() =>
+    scan([{ artifact, vulnerability: { ...backport, severity: null } }]),
   );
 });
