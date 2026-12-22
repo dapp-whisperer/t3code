@@ -1,33 +1,56 @@
 def exploited: (.knownExploited | length) > 0;
 
-# Google Chrome CPEs use the first fixed Chrome release, even for fixes
-# already in Electron's branch. Never transfer this review to a new build.
-def verifiedFix:
-  $electron == "45.8.2" and $chrome == "156.0.8078.159" and $node == "24.24.0" and
-  .artifact.name == "chrome" and .artifact.version == $chrome and
-  .artifact.cpes == ["cpe:2.3:a:google:chrome:" + $chrome + ":*:*:*:*:*:*:*"] and
-  .vulnerability.namespace == "nvd:cpe" and (.vulnerability.urls | type == "array") and
-  (.vulnerability |
-    [.urls[]? | select(startswith("https://issues.chromium.org/issues/"))] as $issues |
-    # Chromium issue 582442907: cabfd9f86d24cac5d80b14fe5922086df8517f4d contains
-    # third_party/libxslt/chromium/0008-Fix-use-after-free-in-direct-pattern-match-cache.patch.
-    if .id == "CVE-2026-125350" then
-      $issues == ["https://issues.chromium.org/issues/582442907"] and
-      all(.knownExploited[]?; .cve == "CVE-2026-125350")
-    else
-      # Each entry binds a CVE to the Fixed issue of an enabled patch under
-      # electron/electron@v45.8.2/patches/. A new KEV designation requires review.
-      $patches[0][.id] as $patch |
-      (exploited | not) and $patch != null and
-      $issues == ["https://issues.chromium.org/issues/" + $patch[0]]
-    end);
+# Each CVE records the Chromium issue, first fixed Chrome version and either
+# the advisory's mobile platform or commit pairs (component/local=upstream).
+# The left side is in Chromium 156.0.8078.159 or its DEPS pins
+# (patch/ refers to electron/electron@v45.8.2 patches/<component>/.patches).
+# The right side is in the fixed release. Compare original commits or Gerrit
+# Change-Ids as well as issue IDs. A Bug trailer alone is insufficient.
+def mobile: . == "Android" or . == "iOS";
+def validEvidence:
+  (.key | test("^CVE-[0-9]{4}-[0-9]{4,}$")) and
+  (.value | type == "array" and length >= 3 and
+    (.[0] | test("^[0-9]{8,9}$")) and (.[1] | test("^[0-9]+([.][0-9]+){3}$")) and
+    ((length == 3 and (.[2] | mobile)) or
+     all(.[2:][]; test("^(chromium|v8|angle|dawn|ffmpeg|icu|libvpx|pdfium|skia|webrtc)/(patch/)?[a-f0-9]{12}=[a-f0-9]{12}$"))));
 
-select(($patches | length) == 1 and ($patches[0] | type == "object") and
-  all($patches[0] | to_entries[];
-    (.key | test("^CVE-[0-9]{4}-[0-9]{4,}$")) and
-    (.value | type == "array" and length == 2) and
-    (.value[0] | test("^[0-9]{9}$")) and
-    (.value[1] | test("^(chromium|v8)/cherry-pick-[a-f0-9]{12}[.]patch$")))) |
+# Chromium pins PDFium 8b21800ddb53. Its third_party/libopenjpeg/README.pdfium
+# pins OpenJPEG 2.5.4 (6c4a29b00211), a descendant of r2997 (2d24b6000d56).
+def fixedOpenJpeg:
+  .id == "CVE-2015-1239" and (exploited | not) and .fix.versions == [] and
+  .description == "Double free vulnerability in the j2k_read_ppm_v3 function in OpenJPEG before r2997, as used in PDFium in Google Chrome, allows remote attackers to cause a denial of service (process crash) via a crafted PDF." and
+  (.urls | sort) == [
+    "https://bugs.chromium.org/p/chromium/issues/detail?id=430891",
+    "https://bugs.chromium.org/p/chromium/issues/detail?id=457493",
+    "https://lists.debian.org/debian-lts-announce/2018/07/msg00025.html"
+  ];
+
+def disposition:
+  if $electron != "45.8.2" or $chrome != "156.0.8078.159" or $node != "24.24.0" or
+     .artifact.name != "chrome" or .artifact.version != $chrome or
+     .artifact.cpes != ["cpe:2.3:a:google:chrome:" + $chrome + ":*:*:*:*:*:*:*"] or
+     .vulnerability.namespace != "nvd:cpe" or (.vulnerability.urls | type != "array")
+  then "review"
+  else .vulnerability |
+    $patches[0][.id] as $row |
+    if fixedOpenJpeg then "fixed"
+    elif $row == null or .fix.state != "fixed" or (.fix.versions | type != "array") or
+         (.fix.versions | unique) != [$row[1]] or
+         [.urls[] | select(startswith("https://issues.chromium.org/issues/"))] !=
+         ["https://issues.chromium.org/issues/" + $row[0]] then "review"
+    # A new KEV designation needs review, even for a previously scoped platform.
+    elif exploited and (.id != "CVE-2026-125350" or any(.knownExploited[]; .cve != "CVE-2026-125350")) then "review"
+    elif ($row[2] | mobile) then
+      # The Chrome advisories literally say "on on Android" or "on on iOS".
+      if (.description | type == "string" and
+          (test("Windows|Linux|Mac|desktop|ChromeOS"; "i") | not) and
+          contains(" in Google Chrome on on " + $row[2] + " prior to " + $row[1] + " allowed "))
+      then "mobile" else "review" end
+    else "fixed" end
+  end;
+
+select(($patches | length) == 1 and ($patches[0] | type == "object" and length > 0) and
+  all($patches[0] | to_entries[]; validEvidence)) |
 select(length == 1) | .[0] |
 select(.descriptor.db.status.valid == true and (.matches | type == "array")) |
 (.descriptor.db.status.built | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) | .[:10]) as $db |
@@ -35,8 +58,8 @@ select(all(.matches[];
   (.vulnerability.id | type == "string" and length > 0) and
   (.vulnerability.severity | type == "string" and length > 0) and
   (.vulnerability.knownExploited | . == null or type == "array"))) |
-.matches as $all |
-[$all[] | select(verifiedFix | not) | .vulnerability] |
+(.matches | group_by(disposition) | map({key: (.[0] | disposition), value: map(.vulnerability)}) | from_entries) as $groups |
+($groups.review // []) |
 [length, (map(select(exploited)) | length),
  (map(select(exploited or (.severity != "Low" and .severity != "Negligible"))) | length),
- (($all | length) - length), $db] | @tsv
+ ($groups.fixed | length), ($groups.mobile | length), $db] | @tsv

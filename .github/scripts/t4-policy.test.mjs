@@ -1,6 +1,11 @@
 import * as NodeAssert from "node:assert";
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
+import { verifyBundles, verifyCli } from "./t4-bundles.mjs";
 import { findings } from "./t4-policy.mjs";
 import { changedFile, identify, validateRefs, verifyLock } from "./t4-repair.mjs";
 
@@ -137,13 +142,28 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
     namespace: "nvd:cpe",
     severity: "Medium",
     id: "CVE-2026-121038",
+    fix: { state: "fixed", versions: ["157.0.8103.38"] },
     urls: ["https://issues.chromium.org/issues/568903801"],
   };
   const exploited = {
     ...backport,
     id: "CVE-2026-125350",
+    fix: { state: "fixed", versions: ["157.0.8103.50"] },
     urls: ["https://issues.chromium.org/issues/582442907"],
     knownExploited: [{ cve: "CVE-2026-125350" }],
+  };
+  const chromium = {
+    ...backport,
+    id: "CVE-2026-121102",
+    urls: ["https://issues.chromium.org/issues/40059500"],
+  };
+  const android = {
+    ...backport,
+    id: "CVE-2026-147913",
+    fix: { state: "fixed", versions: ["159.0.8154.58"] },
+    urls: ["https://issues.chromium.org/issues/577360319"],
+    description:
+      "Use after free in ANGLE in Google Chrome on on Android prior to 159.0.8154.58 allowed a remote attacker to execute code.",
   };
   const scan = (matches, electron = "45.8.2", node = "24.24.0") =>
     NodeChildProcess.execFileSync(
@@ -174,13 +194,13 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
         encoding: "utf8",
       },
     ).trim();
-  const verified = [
-    { artifact, vulnerability: backport },
-    { artifact, vulnerability: exploited },
-  ];
-  NodeAssert.strict.equal(scan(verified), "0\t0\t0\t2\t2026-12-22");
-  NodeAssert.strict.equal(scan(verified, "45.8.3"), "2\t1\t2\t0\t2026-12-22");
-  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "2\t1\t2\t0\t2026-12-22");
+  const verified = [backport, exploited, chromium, android].map((vulnerability) => ({
+    artifact,
+    vulnerability,
+  }));
+  NodeAssert.strict.equal(scan(verified), "0\t0\t0\t3\t1\t2026-12-22");
+  NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t4\t0\t0\t2026-12-22");
+  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t4\t0\t0\t2026-12-22");
   NodeAssert.strict.equal(
     scan([
       { artifact: { ...artifact, cpes: [] }, vulnerability: backport },
@@ -189,12 +209,92 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
       { artifact, vulnerability: { ...exploited, urls: backport.urls } },
       { artifact, vulnerability: { ...exploited, knownExploited: [{ cve: backport.id }] } },
       { artifact, vulnerability: { ...backport, urls: [...backport.urls, ...exploited.urls] } },
+      { artifact, vulnerability: { ...chromium, fix: exploited.fix } },
+      {
+        artifact,
+        vulnerability: {
+          ...backport,
+          id: "CVE-2026-147873",
+          fix: android.fix,
+          urls: ["https://issues.chromium.org/issues/578048203"],
+        },
+      },
+      { artifact, vulnerability: { ...android, knownExploited: [{ cve: android.id }] } },
+      {
+        artifact,
+        vulnerability: {
+          ...android,
+          description: android.description.replace("Android", "Windows"),
+        },
+      },
+      {
+        artifact,
+        vulnerability: { ...android, description: android.description + " Also affects Linux." },
+      },
       { artifact, vulnerability: { ...backport, id: "CVE-2026-99999", severity: "Low" } },
     ]),
-    "7\t3\t6\t0\t2026-12-22",
+    "12\t4\t11\t0\t0\t2026-12-22",
   );
   NodeAssert.strict.throws(() => scan(null));
   NodeAssert.strict.throws(() =>
     scan([{ artifact, vulnerability: { ...backport, severity: null } }]),
   );
+});
+
+NodeTest.test("packaged scripts, workers and embedded CLI must match their build", async (t) => {
+  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t4-bundles-"));
+  t.after(() => NodeFSP.rm(root, { recursive: true, force: true }));
+  const inventory = NodePath.join(root, "inventory");
+  const desktop = NodePath.join(root, "desktop");
+  const server = NodePath.join(root, "server");
+  const client = NodePath.join(server, "client");
+  const binary = NodePath.join(server, "t3");
+  const hash = (bytes) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+  const verify = () => verifyBundles(inventory, desktop, server);
+  const cli = () => verifyCli(root, binary, inventory);
+  for (const dir of [
+    inventory,
+    desktop,
+    server,
+    client,
+    NodePath.join(root, "chunks"),
+    NodePath.join(root, "records"),
+  ])
+    await NodeFSP.mkdir(dir);
+  for (const [surface, dir, file] of [
+    ["desktop", desktop, "main.cjs"],
+    ["server", server, "bin.mjs"],
+    ["web", client, "client.js"],
+    ["worker", client, "worker.js"],
+    ["bootstrap", null, "bootstrap.mjs"],
+    ["cli", null, "module.mjs"],
+  ]) {
+    const record = JSON.stringify({
+      surface,
+      files: [{ sha256: hash(surface), path: file }],
+      packages: [pkg],
+    });
+    await NodeFSP.writeFile(
+      NodePath.join(dir ? inventory : NodePath.join(root, "records"), hash(record) + ".json"),
+      record,
+    );
+    await NodeFSP.writeFile(
+      dir ? NodePath.join(dir, file) : NodePath.join(root, "chunks", hash(surface)),
+      surface,
+    );
+  }
+  await NodeFSP.writeFile(binary, "header\0bootstrap\0cli\0");
+  NodeAssert.deepStrictEqual(await verify(), [pkg, pkg, pkg, pkg]);
+  NodeAssert.deepStrictEqual(await cli(), [pkg, pkg, pkg, pkg]);
+  await NodeFSP.writeFile(binary, "header\0bootstrap\0");
+  await NodeAssert.rejects(cli, /does not contain/);
+  await NodeFSP.writeFile(NodePath.join(client, "duplicate.js"), "web");
+  await NodeAssert.rejects(verify, /Unattributed/);
+  await NodeFSP.rm(NodePath.join(client, "duplicate.js"));
+  await NodeFSP.writeFile(NodePath.join(client, "worker.js"), "different");
+  await NodeAssert.rejects(verify, /Unattributed/);
+  await NodeFSP.rm(NodePath.join(client, "worker.js"));
+  await NodeAssert.rejects(verify, /missing an inventoried chunk/);
+  await NodeFSP.writeFile(NodePath.join(inventory, "forged.json"), "{}");
+  await NodeAssert.rejects(verify, /Mismatched inventory/);
 });

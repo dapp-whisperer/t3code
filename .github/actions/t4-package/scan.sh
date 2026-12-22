@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Never launch a downloaded installer, its helper programs, or tagged source.
 set -euo pipefail
-[[ "$PLATFORM" == linux || "$PLATFORM" == win ]]
+[[ "$PLATFORM" == linux || "$PLATFORM" == win || ( "$PLATFORM" == mac && "$LIVE" == false ) ]]
 tmp=$(mktemp -d "$RUNNER_TEMP/inventory.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 root="$tmp/root"
@@ -44,6 +44,12 @@ if [[ "$LIVE" == true ]]; then
     ')
     unsquashfs -no-progress -no-xattrs -offset "$offset" -dest "$root/desktop" "$tmp/$asset" >/dev/null
   fi
+elif [[ "$PLATFORM" == mac ]]; then
+  staged=("${TMPDIR:-/tmp}"/t3code-desktop-mac-stage-*/app/dist/mac*/*.app)
+  [[ ${#staged[@]} == 1 && -d "${staged[0]}" ]]
+  cp -a "${staged[0]}" "$root/desktop"
+  # The credential review keys include the relative path of the same ASAR on every platform.
+  mv "$root/desktop/Contents/Resources" "$root/desktop/resources"
 else
   staged=("${TMPDIR:-/tmp}"/t3code-desktop-"$PLATFORM"-stage-*/app/dist/"$UNPACKED_DIR")
   [[ ${#staged[@]} == 1 && -d "${staged[0]}" ]]
@@ -57,6 +63,9 @@ if [[ "$LIVE" == true ]]; then
   jq -e --arg v "${tag#v}" --arg sha "${rev:0:12}" \
     '.version==$v and .t3codeCommitHash==$sha' "$root/app/package.json" >/dev/null
   evidence unpack pass "$tag $PLATFORM version and commit verified"
+else
+  jq -e --arg v "$VERSION" --arg sha "$(git rev-parse --short=12 HEAD)" \
+    '.version==$v and .t3codeCommitHash==$sha' "$root/app/package.json" >/dev/null
 fi
 if [[ "$PLATFORM" == win ]]; then
   "$asar" extract "$resources/server.asar" "$root/server" >/dev/null
@@ -71,8 +80,30 @@ if [[ -s "$tmp/sensitive" || "$count" != 0 ]]; then
 fi
 evidence gitleaks-package pass "Unpacked $PLATFORM payload checked"
 
-# Recover bundled package versions conservatively. The source lock is a superset
-# of bundled JS, so report incomplete attribution even if there are no matches.
+desktop="$root/app/apps/desktop/dist-electron"
+server="$root/app/apps/server/dist"
+if [[ "$PLATFORM" == win ]]; then server="$root/server/apps/server/dist"; fi
+inventory="$desktop/t4-inventory"
+if [[ "$LIVE" == true && ! -d "$inventory" ]]; then
+  evidence bundles incomplete "Legacy installer has no module inventory. Checking notices and locks."
+  echo '[]' >"$tmp/bundled.json"
+else
+  if [[ "$LIVE" != true ]]; then diff -qr apps/t4-inventory "$inventory" >/dev/null; fi
+  node .github/scripts/t4-bundles.mjs "$inventory" "$desktop" "$server" >"$tmp/bundled.json"
+  if [[ "$PLATFORM" == win ]]; then
+    if [[ "$LIVE" != true ]]; then cmp -s wsl-runtime/t4-wsl.json "$desktop/t4-wsl.json"; fi
+    sha=$(sha256sum "$resources/wsl-runtime.tar.gz" | cut -d' ' -f1)
+    jq -se --arg sha "$sha" '
+      select(length == 2 and .[1].sha256 == $sha and (.[1].packages | type == "array" and length > 0)) |
+      .[0] + .[1].packages
+    ' "$tmp/bundled.json" "$desktop/t4-wsl.json" >"$tmp/combined"
+    mv "$tmp/combined" "$tmp/bundled.json"
+  fi
+  evidence bundles pass "Packaged $PLATFORM JavaScript matched the build inventory"
+fi
+bash "$GITHUB_ACTION_PATH/scan-notices.sh" "$server/client/third-party-licenses.json" "$tmp" bundled-npm
+
+# Retain conservative lock coverage for native helpers and installed dependencies.
 files=(pnpm-lock.yaml native/resource-monitor/Cargo.lock)
 if [[ "$PLATFORM" == linux ]]; then
   files+=(native/kde-snap-shot/Cargo.lock native/hyprland-snap-shot/Cargo.lock)
@@ -87,7 +118,7 @@ count=$(jq -er '
   .artifacts | select(any(.[]; .type=="npm" and .foundBy=="javascript-package-cataloger" and .name=="t4code")
     and any(.[]; .type=="rust-crate")
     and any(.[]; .foundBy=="javascript-lock-cataloger")) | length' "$tmp/sbom")
-evidence syft review "$count components including conservative lockfile matches. Bundled coverage incomplete."
+evidence syft review "$count components including conservative lockfile matches."
 grype "sbom:$tmp/sbom" -q -o json >"$tmp/report"
 date=$(jq -er '.descriptor.db.status | select(.valid==true)|.built|select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))|.[0:10]' "$tmp/report")
 total=$(jq -er '.matches|select(type=="array")|length' "$tmp/report")
@@ -97,9 +128,4 @@ if [[ "$blocked" != false ]]; then
   evidence grype blocked "$total matches requiring triage, DB $date"
   exit 1
 fi
-evidence grype review "$total non-blocking matches, DB $date. Verify bundle coverage."
-# A lockfile is a superset. Never issue a clean publication decision from it.
-if [[ "${PUBLISHING:-false}" == true ]]; then
-  evidence syft blocked "Bundled dependency attribution is still incomplete"
-  exit 1
-fi
+evidence grype review "$total non-blocking matches, DB $date"

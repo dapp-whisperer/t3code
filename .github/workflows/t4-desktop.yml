@@ -168,7 +168,12 @@ jobs:
           # Apply the fork name to desktop copy and translations in the disposable release checkout.
           git grep -zl 'T3 Code' -- apps/web/src apps/desktop/src apps/web/index.html apps/web/vite.config.ts apps/web/public/manifest.webmanifest |
             xargs -0 sed -i 's/T3 Code/T4 Code/g'
-          vp run build:desktop:bundle
+          T4_BUNDLE_INVENTORY="$GITHUB_WORKSPACE/apps/t4-inventory" vp run build:desktop:bundle
+          if ! node .github/scripts/t4-bundles.mjs apps/t4-inventory apps/desktop/dist-electron apps/server/dist \
+            >/dev/null 2>"$RUNNER_TEMP/t4-bundles.err"; then
+            echo "::error::Compiled JavaScript does not match the build inventory."
+            exit 1
+          fi
           client=apps/server/dist/client
           if [[ -e "$client/wallpaper.jpg" ]]; then
             echo "::error::Personal wallpaper found in release bundle."
@@ -180,7 +185,7 @@ jobs:
       - name: Scan the compiled client, server and Electron files before upload
         run: |
           set -euo pipefail
-          for dir in apps/server/dist apps/desktop/dist-electron; do
+          for dir in apps/server/dist apps/desktop/dist-electron apps/t4-inventory; do
             if [[ -n "$(find "$dir" -type f \( -name '.env*' -o -iname '*.p12' -o -iname '*.p8' -o -iname '*.key' -o -iname '*.sqlite*' \) -print -quit)" ]]; then
               echo "::error::Unexpected credential or database file in $dir"
               exit 1
@@ -193,6 +198,7 @@ jobs:
           path: |
             apps/server/dist
             apps/desktop/dist-electron
+            apps/t4-inventory
           if-no-files-found: error
           retention-days: 1
 
@@ -219,8 +225,7 @@ jobs:
       AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME || '' }}
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ needs.prepare.outputs.publish == 'true' && matrix.platform == 'win' && secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME || '' }}
     with:
-      t4_scan: ${{ matrix.platform != 'mac' }}
-      t4_publishing: ${{ inputs.publish_unsigned == true || needs.prepare.outputs.publish == 'true' }}
+      t4_scan: true
       ref: ${{ github.sha }}
       version: ${{ needs.prepare.outputs.version }}
       release_channel: stable

@@ -105,13 +105,13 @@ case "$tool" in
     here=$(dirname "$0")
     counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
       --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
-    read -r count known blocked fixed db <<<"$counts"
-    summary="$electron Chromium $chrome Node $node, $count CPE candidates ($blocked blocking, $known KEV), $fixed verified fixes, DB $db"
+    read -r count known blocked fixed mobile db <<<"$counts"
+    summary="$electron Chromium $chrome Node $node, $count CPE candidates ($blocked blocking, $known KEV), $fixed verified fixes, $mobile mobile-only, DB $db"
     if ((blocked)); then
       status=blocked
       exit 1
     fi
-    if ((count || fixed)); then status=review; exit 0; fi
+    if ((count || fixed || mobile)); then status=review; exit 0; fi
     ;;
   *) exit 1 ;;
 esac

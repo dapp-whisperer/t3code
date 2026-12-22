@@ -36,9 +36,6 @@ on:
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME:
         required: false
     inputs:
-      t4_publishing:
-        type: boolean
-        default: false
       t4_scan:
         type: boolean
         default: false
@@ -402,6 +399,7 @@ jobs:
         if: inputs.cli_archive
         shell: bash
         env:
+          T4_BUNDLE_INVENTORY: ${{ inputs.t4_scan && format('{0}/t4-cli', runner.temp) || '' }}
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           T3CODE_TELEMETRY_CHANNEL: ${{ github.repository == 'pingdotgg/t3code' && inputs.release_channel || 'dev' }}
@@ -508,26 +506,17 @@ jobs:
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 
-      - if: inputs.t4_scan && inputs.cli_archive
+      - if: inputs.t4_scan
         uses: ./.github/actions/t4-gitleaks
-      - name: Scan T4 CLI files before public artifact upload
+      - if: inputs.t4_scan
+        uses: ./.github/actions/t4-scanners
+      - name: Inspect the T4 CLI before artifact upload
         if: inputs.t4_scan && inputs.cli_archive
         shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          tmp=$(mktemp -d "$RUNNER_TEMP/cli-scan.XXXXXXXX")
-          trap 'rm -rf "$tmp"' EXIT
-          for archive in release-cli/*; do
-            case "$archive" in
-              *.zip) unzip -qq "$archive" -d "$tmp" ;;
-              *.tar.gz|*.tgz) tar -xzf "$archive" -C "$tmp" ;;
-              *) exit 1 ;;
-            esac
-          done
-          test -z "$(find "$tmp" -type f \( -name '.env*' -o -iname '*.p12' -o -iname '*.key' -o -iname '*.p8' -o -iname '*.sqlite*' \) -print -quit)"
-          "$RUNNER_TEMP/gitleaks" dir --config .github/t4-gitleaks.toml --redact --ignore-gitleaks-allow --no-banner "$tmp" >/dev/null 2>&1
-          echo 'T4_EVIDENCE {"schema":1,"tool":"cli","status":"pass","summary":"Expanded CLI credential scan"}'
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          SYFT_CHECK_FOR_APP_UPDATE: "false"
+        run: bash .github/actions/t4-package/scan-cli.sh 2>"$RUNNER_TEMP/t4-cli.err"
 
       # macOS uploads its archive after "Await CLI notarization" instead.
       - name: Upload CLI archive
@@ -620,6 +609,17 @@ jobs:
           name: cli-linux-${{ inputs.arch }}
           path: wsl-runtime
           github-token: ${{ github.token }}
+
+      - name: Include the verified inventory in the T4 app
+        if: inputs.t4_scan
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          cp -R apps/t4-inventory apps/desktop/dist-electron/t4-inventory
+          if [[ "$PLATFORM" == win ]]; then
+            cp wsl-runtime/t4-wsl.json apps/desktop/dist-electron/
+          fi
 
       - name: Build desktop artifact
         shell: bash
@@ -722,7 +722,7 @@ jobs:
         uses: ./.github/actions/t4-package
         with:
           platform: ${{ inputs.platform }}
-          publishing: ${{ inputs.t4_publishing }}
+          version: ${{ inputs.version }}
 
       # The CLI was submitted without waiting so Apple reviews it while the
       # desktop builds. Notarization does not change the archive bytes, but

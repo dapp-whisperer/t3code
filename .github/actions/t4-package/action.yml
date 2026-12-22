@@ -3,11 +3,10 @@ description: Scan the unpacked app, server and native helpers without executing 
 inputs:
   platform:
     required: true
-    description: linux or win
-  publishing:
+    description: linux, mac or win
+  version:
     required: false
-    default: "false"
-    description: Require complete inventory coverage for release builds.
+    description: Expected candidate version.
   live:
     required: false
     default: "false"
@@ -15,14 +14,16 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/t4-gitleaks
-    - uses: ./.github/actions/t4-scanners
+    - if: inputs.live == 'true'
+      uses: ./.github/actions/t4-gitleaks
+    - if: inputs.live == 'true'
+      uses: ./.github/actions/t4-scanners
     - name: Verify and inventory the package
       id: scan
       shell: bash
       env:
         PLATFORM: ${{ inputs.platform }}
-        PUBLISHING: ${{ inputs.publishing }}
+        VERSION: ${{ inputs.version }}
         LIVE: ${{ inputs.live }}
         SYFT_CHECK_FOR_APP_UPDATE: "false"
         GRYPE_CHECK_FOR_APP_UPDATE: "false"
