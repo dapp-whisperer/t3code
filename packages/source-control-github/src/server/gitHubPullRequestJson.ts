@@ -37,6 +37,7 @@ import type {
   PullRequestState,
   PullRequestThreadComment,
 } from "@t3tools/contracts";
+import { withoutHtmlComments } from "@t3tools/shared/String";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import {
@@ -1671,7 +1672,7 @@ export function reviewBody(comment: PullRequestComment, dismissals: ReadonlyMap<
   // GitHub stores dismissal reasons on timeline events. Some bot reviews contain only HTML comments.
   return comment.kind === "review" &&
     comment.reviewState?.toUpperCase() === "DISMISSED" &&
-    comment.body.replace(/<!--[\s\S]*?-->/g, "").trim().length === 0
+    withoutHtmlComments(comment.body).trim().length === 0
     ? (dismissals.get(comment.id) ?? comment.body)
     : comment.body;
 }

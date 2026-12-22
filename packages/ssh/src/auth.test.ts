@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { buildSshChildEnvironment, isSshAuthFailure } from "./auth.ts";
+import { buildSshChildEnvironment, isSshAgentSigningFailure, isSshAuthFailure } from "./auth.ts";
 
 describe("ssh auth", () => {
   it.effect("detects ssh auth failures from common permission denied messages", () =>
@@ -26,6 +26,19 @@ describe("ssh auth", () => {
       assert.equal(isSshAuthFailure(new Error("Permission denied (publickey).")), true);
       assert.equal(isSshAuthFailure(new Error("Connection timed out")), false);
       assert.equal(isSshAuthFailure(new Error("mkdir: Permission denied")), false);
+      assert.equal(isSshAuthFailure("Permission denied (publickey"), false);
+      assert.equal(
+        isSshAgentSigningFailure(
+          "sign_and_send_pubkey: signing failed for key from agent: refused",
+        ),
+        true,
+      );
+      assert.equal(
+        isSshAgentSigningFailure(
+          "sign_and_send_pubkey: signing failed for key\nmessage from agent: refused",
+        ),
+        false,
+      );
     }),
   );
 

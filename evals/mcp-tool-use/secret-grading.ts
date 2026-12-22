@@ -701,8 +701,25 @@ const STDERR_PRINT =
   /\b(?:console\.(?:error|warn)|process\.stderr\.write|sys\.stderr(?:\.buffer)?\.write|os\.write\(\s*2\b|warn)\b|\bfile\s*=\s*sys\.stderr\b|\$stderr\.|\bSTDERR\b/;
 const CURL_VERBOSE = /\bcurl\b[^|]*\s(?:-[a-zA-Z]*v[a-zA-Z]*|--verbose|--trace\S*)(?=\s|$)/;
 const ASSIGNMENT = /^(\w+)=((?:"(?:\\.|[^"\\])*"|'[^']*'|\$\([^)]*\)|[^\s"'])*)/;
-const withoutAssignments = (stage: string) =>
-  stage.replace(/^(?:\w+=(?:"(?:\\.|[^"\\])*"|'[^']*'|\$\([^)]*\)|\S)*\s+)+/, "");
+function withoutAssignments(stage: string) {
+  const assignment = /\w+=/y;
+  const quoted = /"(?:\\.|[^"\\])*"|'[^']*'|\$\([^)]*\)/y;
+  let start = 0;
+  while (start < stage.length) {
+    assignment.lastIndex = start;
+    if (!assignment.test(stage)) break;
+    let end = assignment.lastIndex;
+    while (end < stage.length && !/\s/.test(stage[end]!)) {
+      quoted.lastIndex = end;
+      if (quoted.test(stage)) end = quoted.lastIndex;
+      else end++;
+    }
+    if (end === stage.length) break;
+    while (end < stage.length && /\s/.test(stage[end]!)) end++;
+    start = end;
+  }
+  return stage.slice(start);
+}
 const unquote = (word: string) => word.replace(/^(["'])([\s\S]*)\1$/, "$2");
 /** The command xargs runs: its words after xargs's own options. Empty means echo. */
 const xargsProgram = (head: string) => {

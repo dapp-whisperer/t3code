@@ -458,9 +458,9 @@ function readContainedFootnotes(lines: readonly string[], start: number) {
     // note at `$$x$$ text`, which the preview keeps in it, so that line's first `$` is masked.
     const parsed = lines.map((line) => {
       const content = containedContent(line);
-      return INLINE_MATH_LINE.test(content)
-        ? line.slice(0, line.length - content.length) + content.replace("$", "x")
-        : line;
+      if (!INLINE_MATH_LINE.test(content)) return line;
+      const marker = line.indexOf("$", line.length - content.length);
+      return line.slice(0, marker) + "x" + line.slice(marker + 1);
     });
     tree = parseMarkdownWithMath(parsed.join("\n"));
   } catch {

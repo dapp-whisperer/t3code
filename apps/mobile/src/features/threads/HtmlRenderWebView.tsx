@@ -3,6 +3,8 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT,
+  HTML_RENDER_NATIVE_OVERFLOW_SCRIPT,
+  readHtmlRenderOverflow,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   htmlRenderThemeFragment,
@@ -51,26 +53,7 @@ function postTheme(view: WebView<object> | null, theme: HtmlRenderTheme) {
   );
 }
 
-const OVERFLOW_MESSAGE_TYPE = "t3-html-render-overflow";
-
-const OVERFLOW_SCRIPT = `(function(){var last;function report(){var d=document.documentElement,b=document.body;var x=Math.max(d.scrollWidth,b?b.scrollWidth:0)>window.innerWidth+1,y=Math.max(d.scrollHeight,b?b.scrollHeight:0)>window.innerHeight+1,o=x+","+y;if(o===last)return;last=o;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(OVERFLOW_MESSAGE_TYPE)},x:x,y:y}));}report();if(window.ResizeObserver){var r=new ResizeObserver(report);r.observe(document.documentElement);if(document.body)r.observe(document.body);}window.addEventListener("resize",report);})();true;`;
-
-type Overflow = { readonly x: boolean; readonly y: boolean };
-
-const NO_OVERFLOW: Overflow = { x: false, y: false };
-
-function readOverflowMessage(message: unknown): Overflow | null {
-  return typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    message.type === OVERFLOW_MESSAGE_TYPE &&
-    "x" in message &&
-    typeof message.x === "boolean" &&
-    "y" in message &&
-    typeof message.y === "boolean"
-    ? { x: message.x, y: message.y }
-    : null;
-}
+const NO_OVERFLOW = { x: false, y: false };
 
 function parseMessage(data: string): unknown {
   try {
@@ -177,7 +160,7 @@ export function HtmlRenderWebView(props: {
         onRenderProcessGone={restart}
         injectedJavaScript={
           props.nested
-            ? OVERFLOW_SCRIPT + HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
+            ? HTML_RENDER_NATIVE_OVERFLOW_SCRIPT + HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
             : HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
         }
         onMessage={(event: WebViewMessageEvent) => {
@@ -187,7 +170,7 @@ export function HtmlRenderWebView(props: {
             setPreview(image);
             return;
           }
-          const next = props.nested ? readOverflowMessage(message) : null;
+          const next = props.nested ? readHtmlRenderOverflow(message) : null;
           if (next !== null) setOverflow(next);
         }}
       />

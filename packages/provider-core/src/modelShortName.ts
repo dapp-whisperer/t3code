@@ -60,8 +60,17 @@ function withoutFamily(name: string, nativeFamilies: ReadonlyArray<string>): str
 }
 
 function nonVersionWords(text: string): ReadonlyArray<string> {
-  return text
-    .replace(/\(.*?\)/g, " ")
+  const parts: string[] = [];
+  let start = 0;
+  for (let open = text.indexOf("("); open !== -1; open = text.indexOf("(", start)) {
+    const close = text.indexOf(")", open + 1);
+    if (close === -1) break;
+    parts.push(text.slice(start, open));
+    start = close + 1;
+  }
+  parts.push(text.slice(start));
+  return parts
+    .join(" ")
     .split(/[\s-]+/)
     .filter((word) => word.length > 0 && !VERSION.test(word));
 }

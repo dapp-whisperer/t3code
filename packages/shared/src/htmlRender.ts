@@ -12,6 +12,7 @@ import {
   SHORTCUTS_METHOD,
   KEY_DOWN_METHOD,
   OPEN_IMAGE_METHOD,
+  NATIVE_OVERFLOW_TYPE,
   THEME_FRAGMENT_KEY,
   CONTAIN_SCROLL_FRAGMENT_KEY,
   FILE_PREVIEW_SCROLL_METHOD,
@@ -23,6 +24,7 @@ import {
   bootstrap,
   escape,
   nativeOpenImage,
+  nativeOverflow,
   filePreviewScroll,
 } from "./htmlRender/assets.generated.ts";
 import { graphemeCutIndex } from "./String.ts";
@@ -492,6 +494,20 @@ function rootRule(theme: HtmlRenderTheme): string {
  * Inject this there and read its messages with `readHtmlRenderImageRequest`.
  */
 export const HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT = `${nativeOpenImage}true;`;
+export const HTML_RENDER_NATIVE_OVERFLOW_SCRIPT = `${nativeOverflow}true;`;
+
+export function readHtmlRenderOverflow(message: unknown) {
+  return typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    message.type === NATIVE_OVERFLOW_TYPE &&
+    "x" in message &&
+    typeof message.x === "boolean" &&
+    "y" in message &&
+    typeof message.y === "boolean"
+    ? { x: message.x, y: message.y }
+    : null;
+}
 
 // The tag patterns below stop at the next `<` outside a quoted value, so matching stays linear in
 // the length of the document.

@@ -23,7 +23,7 @@ describe("FileSearchResults", () => {
   it("does not spend the highlight limit on hidden indentation", async () => {
     await using screen = await render(
       <FileSearchResults
-        pattern="\W"
+        pattern={"\\W"}
         workspaceRoot={undefined}
         results={[{ fileName: "a.ts", line: 1, preview: `${" ".repeat(20)}foo();` }]}
       />,
@@ -45,7 +45,7 @@ describe("FileSearchResults", () => {
   it("groups matches by file and highlights the pattern", async () => {
     await using screen = await render(
       <FileSearchResults
-        pattern="export const \w+"
+        pattern={"export const \\w+"}
         workspaceRoot={undefined}
         results={[
           { fileName: "src/one.ts", line: 1, preview: 'export const heading = "intro";' },

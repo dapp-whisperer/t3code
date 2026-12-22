@@ -255,7 +255,7 @@ describe("usage marker gate", () => {
       Buffer.concat([Buffer.from(`${dense}日本語`), Buffer.from([0xff, 0xc3]), Buffer.from('"_')]),
       Buffer.from('short "token_count"'),
       Buffer.from('short "token_coun'),
-      Buffer.from(codexUsageLine(9, 5).trimEnd().replace("{", `{"pad":${dense},`)),
+      Buffer.from(`{"pad":${dense},${codexUsageLine(9, 5).trimEnd().slice(1)}`),
     ];
     const admitted: string[] = [];
     const format = {

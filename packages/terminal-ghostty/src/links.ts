@@ -4,7 +4,7 @@
 import { scriptPunctuationAfterAscii } from "@t3tools/shared/markdownLinks";
 import { parseFileUrlHref, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
-import { unescapeShellPath } from "@t3tools/shared/path";
+import { stripTrailingSlashes, unescapeShellPath } from "@t3tools/shared/path";
 
 export type TerminalLinkKind = "url" | "path";
 
@@ -369,7 +369,11 @@ function adjacentPosition(before: string, after: string, continues: boolean) {
 
 // Prose runs an en or em dash into the next word, as in `/src/a.ts—the handler`; only the
 // filesystem can tell that from a name such as `draft—final.md`.
-const FILE_BEFORE_DASH_PATTERN = /^(.+?(?:\.[\p{L}\p{N}_-]+|:\d+(?::\d+)?))[\u2013\u2014][^\\/]*$/u;
+function fileBeforeDash(path: string) {
+  const start = Math.max(1, path.lastIndexOf("/") + 1, path.lastIndexOf("\\") + 1);
+  const match = /(?:\.[\p{L}\p{N}_-]+|:\d+(?::\d+)?)[\u2013\u2014]/u.exec(path.slice(start));
+  return match ? path.slice(0, start + match.index + match[0].length - 1) : undefined;
+}
 // A trailing colon goes too: compilers end `file:line:col:` with one, and logs `GET <url>: 404`.
 const TRAILING_PUNCTUATION_PATTERN = /(?<![.,;:!?…])[.,;:!?…]+$/;
 // A question mark is legal in filenames; only exclude query-bearing request targets.
@@ -672,9 +676,7 @@ function collectMatches(
         : undefined;
     // What follows `main.c:10` in `main.c:10:5` is its column; after `:line:col`, digits are text.
     const fallback =
-      (kind === "path" && quotedPath === undefined
-        ? FILE_BEFORE_DASH_PATTERN.exec(trimmed)?.[1]
-        : undefined) ??
+      (kind === "path" && quotedPath === undefined ? fileBeforeDash(trimmed) : undefined) ??
       (cut !== undefined &&
       (!POSITIONS_ONLY_PATTERN.test(trimmed.slice(cut.length)) ||
         LINE_AND_COLUMN_END_PATTERN.test(cut))
@@ -781,8 +783,7 @@ const FOLDER_TAIL_PATTERN = new RegExp(
 // next space, as other paths do.
 function* spacedFolderCandidates(line: string, separatedLine: string, folder: string) {
   // Windows tools may print the folder with either separator, as in `C:/My App` for `C:\My App`.
-  const separatorsAsEither = folder
-    .replace(/[\\/]+$/u, "")
+  const separatorsAsEither = stripTrailingSlashes(folder, true)
     .split(/[\\/]/u)
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
     .join("[\\\\/]");

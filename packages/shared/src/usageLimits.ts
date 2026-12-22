@@ -667,7 +667,13 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
 } {
   // Older servers separate the family with a dot. The primary family now omits its name.
   const label = window.label.trim().toLowerCase();
-  const labelGroup = label.match(/^(.+?)(?: · .+| session| weekly)$/)?.[1]?.trim();
+  const separator = label.indexOf(" · ");
+  const labelGroup =
+    separator !== -1
+      ? label.slice(0, separator).trimEnd()
+      : / (?:session|weekly)$/.test(label)
+        ? label.slice(0, label.lastIndexOf(" ")).trimEnd()
+        : undefined;
   const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
   const key =
     idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? window.id.toLowerCase();
@@ -1098,7 +1104,10 @@ export function hubRoutes(
   // Claude Code's 1M-context suffix is not part of the model id a hub routes.
   const full = model?.replace(/\[1m\]$/i, "");
   // The hub routes a thinking suffix such as "gpt-5.2(high)" by its base model when one lists it.
-  const base = full?.replace(/\([^)]*\)$/, "");
+  const suffix = full?.endsWith(")")
+    ? full.indexOf("(", full.lastIndexOf(")", full.length - 2) + 1)
+    : -1;
+  const base = suffix < 0 ? full : full?.slice(0, suffix);
   const lists = (id: string | undefined) =>
     sources.some((source) => source.accounts.some((account) => account.models?.includes(id ?? "")));
   const slug = lists(base) ? base : full;

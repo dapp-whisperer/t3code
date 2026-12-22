@@ -7,6 +7,7 @@ import {
   type TerminalContextRecord,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { trimEndChars } from "./String.ts";
 
 import {
   formatComposerContextReference,
@@ -21,12 +22,6 @@ export interface UpgradedLegacyContext {
 }
 
 const PLACEHOLDER = "￼";
-const TRAILING_TERMINAL =
-  /\n*<terminal_context>\n((?:(?!\n<\/terminal_context>)[\s\S])*)\n<\/terminal_context>\s*$/;
-const TRAILING_ELEMENT =
-  /\n*<element_context>\n((?:(?!\n<\/element_context>)[\s\S])*)\n<\/element_context>\s*$/;
-const TRAILING_PREVIEW =
-  /\n*<preview_annotation>\n((?:(?!\n<\/preview_annotation>)[\s\S])*)\n<\/preview_annotation>\s*$/;
 const REVIEW_OR_CONTEXT_BLOCK =
   /<review_comment\b([^<>]*)>|^<(terminal_context|element_context|preview_annotation)>\n[\s\S]*?\n<\/\2>/gm;
 // The value is optional so a name without one is consumed whole, not retried at each letter.
@@ -185,8 +180,13 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
   const page = read("Page: ");
   const pageIsUrl = /^https?:\/\//i.test(page);
   const elements: NonNullable<PreviewAnnotationContextRecord["elements"]>[number][] = [];
-  for (const match of body.matchAll(/<element_context>\n([\s\S]*?)\n<\/element_context>/g)) {
-    const entries = parseEntries(match[1] ?? "");
+  const open = "<element_context>\n";
+  const close = "\n</element_context>";
+  for (let start = body.indexOf(open); start !== -1;) {
+    const end = body.indexOf(close, start + open.length);
+    if (end === -1) break;
+    const entries = parseEntries(body.slice(start + open.length, end));
+    start = body.indexOf(open, end + close.length);
     if (entries === null) return null;
     for (const entry of entries) {
       const record = elementRecord(entry, elements.length + 1);
@@ -303,13 +303,22 @@ function reviewRecord(
   };
 }
 
-function stripTrailing(
-  text: string,
-  pattern: RegExp,
-): { text: string; match: RegExpExecArray } | null {
-  const match = pattern.exec(text);
-  if (!match) return null;
-  return { text: text.slice(0, match.index).replace(/\n+$/, ""), match };
+type ContextTag = "terminal_context" | "element_context" | "preview_annotation";
+
+function stripTrailing(text: string, tag: ContextTag) {
+  const closing = `\n</${tag}>`;
+  const trimmed = text.trimEnd();
+  if (!trimmed.endsWith(closing)) return null;
+  const end = trimmed.length - closing.length;
+  const opening = `<${tag}>\n`;
+  // A previous close belongs to an earlier block. The first opening after it owns the payload.
+  const previous = trimmed.lastIndexOf(closing, end - 1);
+  const start = trimmed.indexOf(opening, previous + 1);
+  if (start === -1 || start + opening.length > end) return null;
+  return {
+    text: trimEndChars(text.slice(0, start), "\n"),
+    body: text.slice(start + opening.length, end),
+  };
 }
 
 /** Review source can contain literal closing tags inside its dynamically sized code fence. */
@@ -459,9 +468,9 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
   if (tokens && tokens[0].length > 0) {
     const preceding = rest.slice(0, tokens.index);
     if (
-      TRAILING_PREVIEW.test(preceding) ||
-      TRAILING_ELEMENT.test(preceding) ||
-      TRAILING_TERMINAL.test(preceding)
+      stripTrailing(preceding, "preview_annotation") ||
+      stripTrailing(preceding, "element_context") ||
+      stripTrailing(preceding, "terminal_context")
     ) {
       trailingReviewTokens.push(
         ...Array.from(tokens[0].matchAll(reviewTokenPattern), (m) => Number(m[1])),
@@ -470,24 +479,24 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     }
   }
   for (;;) {
-    const preview = stripTrailing(rest, TRAILING_PREVIEW);
+    const preview = stripTrailing(rest, "preview_annotation");
     if (preview) {
       rest = preview.text;
-      previewBodies.unshift(preview.match[1] ?? "");
+      previewBodies.unshift(preview.body);
       continue;
     }
-    const element = stripTrailing(rest, TRAILING_ELEMENT);
+    const element = stripTrailing(rest, "element_context");
     if (element) {
-      const entries = parseEntries(element.match[1] ?? "");
+      const entries = parseEntries(element.body);
       if (!entries?.length || entries.some((entry) => elementRecord(entry, 1) === null))
         return { text, records: [] };
       rest = element.text;
       elementEntries.unshift(...entries);
       continue;
     }
-    const terminal = stripTrailing(rest, TRAILING_TERMINAL);
+    const terminal = stripTrailing(rest, "terminal_context");
     if (terminal) {
-      const entries = parseEntries(terminal.match[1] ?? "");
+      const entries = parseEntries(terminal.body);
       if (!entries?.length || entries.some((entry) => terminalRecord(entry, 1) === null))
         return { text, records: [] };
       rest = terminal.text;

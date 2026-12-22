@@ -9,7 +9,7 @@ import type { PullRequestDetailTab } from "~/rightPanelStore";
 import type { Nodes } from "hast";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
 import { scriptNumber } from "@t3tools/shared/markdownClipboard";
-import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
+import { graphemeCutIndex, trimCutPrefix, withoutHtmlComments } from "@t3tools/shared/String";
 import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
 import { orderByTime } from "@t3tools/client-runtime/time-order";
 import {
@@ -551,7 +551,7 @@ export function trimCommentBody(body: string): string {
 
 /** Marker-only bodies are empty; otherwise retain text, including fenced HTML comments. */
 export function visibleBody(body: string): string | null {
-  return body.replace(/<!--[\s\S]*?-->/gu, "").trim().length === 0 ? null : trimCommentBody(body);
+  return withoutHtmlComments(body).trim().length === 0 ? null : trimCommentBody(body);
 }
 
 function commentTimelineEvent(comment: PullRequestComment): PullRequestTimelineEvent {

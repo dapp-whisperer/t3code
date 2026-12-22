@@ -79,6 +79,7 @@ describe("terminatePosixOwnedProcessTree", () => {
       populated: () => false,
       remove: () => undefined,
     };
+    const shellEnv = { PATH: "/usr/bin:/bin" };
     const packagedExecPath = vi.spyOn(process, "execPath", "get").mockReturnValue("/bin/sh");
     try {
       const wrapped = AcpSessionRuntime.wrapCommandForLinuxCgroup(lease, "/bin/sh", [
@@ -93,7 +94,7 @@ describe("terminatePosixOwnedProcessTree", () => {
       const result = NodeChildProcess.spawnSync(wrapped.command, wrapped.args, {
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...shellEnv,
           ELECTRON_RUN_AS_NODE: "1",
           T3_ACP_CGROUP_WRAPPER: "1",
         },
@@ -113,6 +114,7 @@ describe("terminatePosixOwnedProcessTree", () => {
       );
       NodeFS.rmSync(outputPath);
       const mismatchResult = NodeChildProcess.spawnSync(mismatch.command, mismatch.args, {
+        env: shellEnv,
         encoding: "utf8",
       });
       expect(mismatchResult.status, mismatchResult.stderr).toBe(126);
@@ -127,12 +129,14 @@ describe("terminatePosixOwnedProcessTree", () => {
         missingTarget.command,
         missingTarget.args,
         {
+          env: shellEnv,
           encoding: "utf8",
         },
       );
       expect(missingTargetResult.status, missingTargetResult.stderr).toBe(125);
       // dash runs EXIT traps after failed exec; bash does not, so exercise both.
       const missingTargetBash = NodeChildProcess.spawnSync("bash", missingTarget.args, {
+        env: shellEnv,
         encoding: "utf8",
       });
       if ((missingTargetBash.error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {

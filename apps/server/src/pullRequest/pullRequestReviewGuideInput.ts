@@ -4,15 +4,13 @@ import {
   type PullRequestDetail,
 } from "@t3tools/contracts";
 import type { ReviewGuideGenerationInput } from "@t3tools/provider-core/server/textGeneration";
+import { withoutHtmlComments } from "@t3tools/shared/String";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 
 const SETTLED_REMARK_CHARS = 200;
 
 function oneLine(text: string): string {
-  const flat = text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const flat = withoutHtmlComments(text).replace(/\s+/g, " ").trim();
   if (flat.length <= SETTLED_REMARK_CHARS) return flat;
   const end = splitsSurrogatePair(flat, SETTLED_REMARK_CHARS)
     ? SETTLED_REMARK_CHARS - 1

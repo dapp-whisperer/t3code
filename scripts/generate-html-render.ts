@@ -41,6 +41,7 @@ export const generateHtmlRender = Effect.fn("generateHtmlRender")(function* (che
           "escape.js",
           "filePreviewScroll.js",
           "nativeOpenImage.js",
+          "nativeOverflow.js",
         ],
         outdir: "dist",
         write: false,

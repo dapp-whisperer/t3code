@@ -152,3 +152,18 @@ export function trimEndChars(value: string, delimiters: string): string {
   while (end > 0 && delimiters.includes(value[end - 1]!)) end--;
   return value.slice(0, end);
 }
+
+/** Omit closed comment spans from Markdown for plain-text summaries and emptiness checks. */
+export function withoutHtmlComments(text: string): string {
+  let start = 0;
+  const parts: string[] = [];
+  for (let open = text.indexOf("<!--"); open !== -1; open = text.indexOf("<!--", start)) {
+    const close = text.indexOf("-->", open + 4);
+    if (close === -1) break;
+    parts.push(text.slice(start, open));
+    start = close + 3;
+  }
+  if (start === 0) return text;
+  parts.push(text.slice(start));
+  return parts.join("");
+}

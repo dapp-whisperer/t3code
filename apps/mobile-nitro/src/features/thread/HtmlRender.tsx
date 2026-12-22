@@ -1,5 +1,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
+  HTML_RENDER_NATIVE_OVERFLOW_SCRIPT,
+  readHtmlRenderOverflow,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   htmlRenderThemeFragment,
@@ -27,33 +29,14 @@ const ROW_BOTTOM_MARGIN = 8;
 const ACTION_ROW_HEIGHT = 32;
 const FULL_SCREEN_GUTTER = 16;
 
-const OVERFLOW_MESSAGE_TYPE = "t3-html-render-overflow";
+const NO_OVERFLOW = { x: false, y: false };
 
-// apps/mobile's HtmlRenderWebView: an inline frame reports whether its page overflows, and only
-// then takes scroll gestures from the timeline.
-const OVERFLOW_SCRIPT = `(function(){var last;function report(){var d=document.documentElement,b=document.body;var x=Math.max(d.scrollWidth,b?b.scrollWidth:0)>window.innerWidth+1,y=Math.max(d.scrollHeight,b?b.scrollHeight:0)>window.innerHeight+1,o=x+","+y;if(o===last)return;last=o;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(OVERFLOW_MESSAGE_TYPE)},x:x,y:y}));}report();if(window.ResizeObserver){var r=new ResizeObserver(report);r.observe(document.documentElement);if(document.body)r.observe(document.body);}window.addEventListener("resize",report);})();true;`;
-
-type Overflow = { readonly x: boolean; readonly y: boolean };
-
-const NO_OVERFLOW: Overflow = { x: false, y: false };
-
-function readOverflowMessage(data: string): Overflow | null {
-  let message: unknown;
+function readOverflowMessage(data: string) {
   try {
-    message = JSON.parse(data);
+    return readHtmlRenderOverflow(JSON.parse(data));
   } catch {
     return null;
   }
-  return typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    message.type === OVERFLOW_MESSAGE_TYPE &&
-    "x" in message &&
-    typeof message.x === "boolean" &&
-    "y" in message &&
-    typeof message.y === "boolean"
-    ? { x: message.x, y: message.y }
-    : null;
 }
 
 function htmlRenderResource(attachmentId: string, title: string) {
@@ -115,7 +98,7 @@ function HtmlRenderFrame(props: {
         opensLinksExternally
         nested={props.nested}
         scrollEnabled={!props.nested || overflow.x || overflow.y}
-        {...(props.nested ? { injectedScript: OVERFLOW_SCRIPT } : {})}
+        {...(props.nested ? { injectedScript: HTML_RENDER_NATIVE_OVERFLOW_SCRIPT } : {})}
         onAttach={(send) => {
           post.current = send;
           return () => {

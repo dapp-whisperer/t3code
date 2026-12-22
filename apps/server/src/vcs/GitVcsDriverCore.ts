@@ -7339,7 +7339,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         `core.attributesFile=${isolatedConfig.GIT_CONFIG_GLOBAL}`,
       ];
       for (const entry of inputs.config.split("\0")) {
-        const key = entry.split("\n", 1)[0];
+        const separator = entry.indexOf("\n");
+        const key = separator < 0 ? entry : entry.slice(0, separator);
         if (key === "core.sparsecheckout") return;
         if (
           key &&
@@ -7347,7 +7348,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             key,
           )
         ) {
-          pinned.push("-c", entry.replace("\n", "="));
+          pinned.push("-c", separator < 0 ? key : `${key}=${entry.slice(separator + 1)}`);
         }
       }
       const splitConfig = [
