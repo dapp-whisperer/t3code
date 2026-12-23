@@ -1,7 +1,7 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import { trimEndChars } from "@t3tools/shared/String";
-import { TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
