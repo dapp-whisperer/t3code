@@ -56,8 +56,8 @@ jobs:
         if: failure()
         run: echo 'T4_EVIDENCE {"schema":1,"tool":"source","status":"blocked","summary":"Check setup and individual scans"}'
 
-  repair-tests:
-    if: github.event_name == 'pull_request' && inputs.candidate && github.repository == 'dapp-whisperer/t3code'
+  candidate-tests:
+    if: inputs.candidate && github.repository == 'dapp-whisperer/t3code' && (github.ref == 'refs/heads/fork' || (github.event_name == 'pull_request' && github.base_ref == 'fork'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -72,8 +72,10 @@ jobs:
         with:
           install-args: --frozen-lockfile
           save-pnpm-store: false
-      - run: vp test run scripts/build-desktop-artifact.test.ts scripts/update-release-package-versions.test.ts
+      - name: Test release packaging and version alignment
+        run: vp test run scripts/build-desktop-artifact.test.ts scripts/build-cli-archive.test.ts scripts/update-release-package-versions.test.ts
       - name: Test native dependencies on the merge commit
+        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           for dir in resource-monitor hyprland-snap-shot kde-snap-shot; do

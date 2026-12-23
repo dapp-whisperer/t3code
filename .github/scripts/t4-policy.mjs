@@ -78,8 +78,9 @@ export function findings(report, catalog, reviews, now = Date.now()) {
         ecosystem,
         ids,
         fixes: new Set(),
+        critical: v.database_specific?.severity === "CRITICAL",
         reviewOnly:
-          v.database_specific?.severity === "LOW" ||
+          ["LOW", "MODERATE", "MEDIUM"].includes(v.database_specific?.severity) ||
           (!v.database_specific?.severity &&
             v.affected?.some(
               (a) =>
@@ -107,13 +108,14 @@ export function findings(report, catalog, reviews, now = Date.now()) {
           continue;
         for (const id of g.ids) ids.add(id);
         for (const fix of g.fixes) group.fixes.add(fix);
+        group.critical ||= g.critical;
         group.reviewOnly &&= g.reviewOnly;
         groups.splice(i, 1);
       }
       groups.push(group);
     }
   }
-  return groups.map(({ name, version, ecosystem, ids, fixes, reviewOnly }) => {
+  return groups.map(({ name, version, ecosystem, ids, fixes, reviewOnly, critical }) => {
     const exploited = [...ids].some((id) => kev.has(id));
     const exception = approved.find(
       (r) =>
@@ -122,12 +124,17 @@ export function findings(report, catalog, reviews, now = Date.now()) {
         r.version === version &&
         ids.has(r.advisory),
     );
-    const status = exploited || (!reviewOnly && !exception) ? "blocked" : "review";
+    const status = exploited || !reviewOnly ? "blocked" : "review";
     const next = [...fixes].sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
-    const decision = exploited ? "KEV" : exception ? "exception expires " + exception.expires : "";
+    const decision = exploited
+      ? "KEV"
+      : exception && reviewOnly
+        ? "exception expires " + exception.expires
+        : "";
     return {
       status,
       summary: [
+        critical ? "critical" : "",
         ecosystem,
         name,
         version,

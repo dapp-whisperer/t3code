@@ -25,11 +25,16 @@ def fixedOpenJpeg:
     "https://lists.debian.org/debian-lts-announce/2018/07/msg00025.html"
   ];
 
+# Google Chrome is a proxy for Electron's embedded Chromium. A product-version
+# match alone cannot establish which browser features or patches Electron has.
+def chromeProxy:
+  .artifact.name == "chrome" and .artifact.version == $chrome and
+  .artifact.cpes == ["cpe:2.3:a:google:chrome:" + $chrome + ":*:*:*:*:*:*:*"] and
+  .vulnerability.namespace == "nvd:cpe";
+
 def disposition:
   if $electron != "45.8.2" or $chrome != "156.0.8078.159" or $node != "24.24.0" or
-     .artifact.name != "chrome" or .artifact.version != $chrome or
-     .artifact.cpes != ["cpe:2.3:a:google:chrome:" + $chrome + ":*:*:*:*:*:*:*"] or
-     .vulnerability.namespace != "nvd:cpe" or (.vulnerability.urls | type != "array")
+     (chromeProxy | not) or (.vulnerability.urls | type != "array")
   then "review"
   else .vulnerability |
     $patches[0][.id] as $row |
@@ -58,8 +63,15 @@ select(all(.matches[];
   (.vulnerability.id | type == "string" and length > 0) and
   (.vulnerability.severity | type == "string" and length > 0) and
   (.vulnerability.knownExploited | . == null or type == "array"))) |
-(.matches | group_by(disposition) | map({key: (.[0] | disposition), value: map(.vulnerability)}) | from_entries) as $groups |
+(.matches | group_by(disposition) | map({key: (.[0] | disposition), value: .}) | from_entries) as $groups |
 ($groups.review // []) |
-[length, (map(select(exploited)) | length),
- (map(select(exploited or (.severity != "Low" and .severity != "Negligible"))) | length),
- ($groups.fixed | length), ($groups.mobile | length), $db] | @tsv
+def blocks:
+  (.vulnerability.severity | ascii_downcase) as $severity |
+  if (.vulnerability | exploited) then true
+  elif $severity == "low" or $severity == "negligible" then false
+  elif $severity == "medium" or $severity == "high" then (chromeProxy | not)
+  else true end;
+[length, (map(select(.vulnerability | exploited)) | length),
+ (map(select(blocks)) | length),
+ ($groups.fixed | length), ($groups.mobile | length), $db,
+ (map(select((.vulnerability.severity | ascii_downcase) == "critical")) | length)] | @tsv

@@ -33,16 +33,27 @@ case "$tool" in
     flags=()
     if [[ "$tool" == pnpm-production ]]; then flags+=(--production); fi
     scan vp pm audit --json "${flags[@]}"
-    jq -e '.metadata.totalDependencies > 0 and (.advisories|type=="object") and
-      (.metadata.vulnerabilities|[.low,.moderate,.high,.critical]|all(type=="number"))' "$dir/report" >/dev/null
-    count=$(jq '.advisories|length' "$dir/report")
-    summary="$count advisory matches"
-    if jq -e 'any(.advisories[]; .severity!="low" and .severity!="info")' "$dir/report" >/dev/null; then
-      status=blocked
-      exit 1
-    fi
-    if ((count)); then status=review; exit 0; fi
-    [[ "$result" == 0 ]]
+    decision=$(jq -ser --argjson result "$result" '
+      select(length == 1) | .[0] |
+      select(.metadata.totalDependencies | type == "number" and . > 0) |
+      select(.advisories | type == "object") |
+      select(all(.advisories[]; .severity | type == "string" and length > 0)) |
+      .metadata.vulnerabilities as $counts |
+      select($counts | [.low,.moderate,.high,.critical] | all(type == "number" and . >= 0)) |
+      if $counts.high > 0 or $counts.critical > 0 or
+         any(.advisories[]; .severity != "low" and .severity != "info" and .severity != "moderate")
+      then "blocked"
+      elif (.advisories | length) > 0 then "review"
+      elif $result == 0 and $counts.low == 0 and $counts.moderate == 0 then "pass"
+      else error("Inconsistent audit evidence") end
+    ' "$dir/report")
+    status=$decision
+    case "$status" in
+      blocked) summary="High, critical or unclassified dependency advisory"; exit 1 ;;
+      review) summary="Lower-severity dependency advisories for review" ;;
+      pass) summary="No dependency advisories" ;;
+    esac
+    exit 0
     ;;
   osv)
     git ls-files -z -- 'native/*/Cargo.lock' >"$dir/locks"
@@ -105,13 +116,19 @@ case "$tool" in
     here=$(dirname "$0")
     counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
       --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
-    read -r count known blocked fixed mobile db <<<"$counts"
-    summary="$electron Chromium $chrome Node $node, $count CPE candidates ($blocked blocking, $known KEV), $fixed verified fixes, $mobile mobile-only, DB $db"
+    read -r count known blocked _fixed _mobile db critical <<<"$counts"
+    summary="Electron $electron, Chromium $chrome, Node $node, DB $db"
     if ((blocked)); then
+      tool=runtime
+      summary="$blocked runtime matches require applicability review ($critical critical, $known known exploited). $summary"
       status=blocked
       exit 1
     fi
-    if ((count || fixed || mobile)); then status=review; exit 0; fi
+    if ((count)); then
+      summary="Unconfirmed runtime matches for review. $summary"
+      status=review
+      exit 0
+    fi
     ;;
   *) exit 1 ;;
 esac

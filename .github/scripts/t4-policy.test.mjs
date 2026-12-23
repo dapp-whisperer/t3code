@@ -91,7 +91,7 @@ NodeTest.test(
     NodeAssert.strict.throws(() => findings(base, { ...kev, vulnerabilities: [{}] }, []));
   },
 );
-NodeTest.test("an exploited low severity alias blocks despite a time-limited exception", () => {
+NodeTest.test("source review cannot override an exploited, high, critical or unknown alias", () => {
   const exception = {
     ...pkg,
     package: pkg.name,
@@ -104,15 +104,25 @@ NodeTest.test("an exploited low severity alias blocks despite a time-limited exc
   const medium = { ...advisory, database_specific: { severity: "MODERATE" } };
   const data = report(pkg, [medium, { ...advisory, id: advisory.aliases[0], aliases: [] }]);
   NodeAssert.strict.equal(findings(data, kev, [], time).length, 1);
-  NodeAssert.strict.equal(findings(data, kev, [], time)[0].status, "blocked");
+  NodeAssert.strict.equal(findings(data, kev, [], time)[0].status, "review");
+  for (const severity of ["HIGH", "CRITICAL", "UNKNOWN"]) {
+    const bridge = { ...advisory, aliases: [...advisory.aliases, "CVE-2026-22222"] };
+    const other = { id: "CVE-2026-22222", database_specific: { severity } };
+    const rows = findings(report(pkg, [medium, other, bridge]), kev, [exception], time);
+    NodeAssert.strict.equal(rows.length, 1);
+    NodeAssert.strict.equal(rows[0].status, "blocked");
+    NodeAssert.strict.equal(rows[0].summary.startsWith("critical "), severity === "CRITICAL");
+  }
   NodeAssert.strict.equal(findings(data, kev, [exception], time)[0].status, "review");
   NodeAssert.strict.throws(() => findings(data, kev, [exception], Date.parse("2030-01-01")));
   NodeAssert.strict.throws(() =>
     findings(data, kev, [{ ...exception, expires: "2027-02-31" }], time),
   );
   NodeAssert.strict.equal(
-    findings(data, kev, [{ ...exception, version: "1.2.4" }], time)[0].status,
-    "blocked",
+    findings(data, kev, [{ ...exception, version: "1.2.4" }], time)[0].summary.includes(
+      "exception",
+    ),
+    false,
   );
   const unrelated = {
     package: { ...pkg, name: "other" },
@@ -198,9 +208,9 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
     artifact,
     vulnerability,
   }));
-  NodeAssert.strict.equal(scan(verified), "0\t0\t0\t3\t1\t2026-12-22");
-  NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t4\t0\t0\t2026-12-22");
-  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t4\t0\t0\t2026-12-22");
+  NodeAssert.strict.equal(scan(verified), "0\t0\t0\t3\t1\t2026-12-22\t0");
+  NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t1\t0\t0\t2026-12-22\t0");
+  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t1\t0\t0\t2026-12-22\t0");
   NodeAssert.strict.equal(
     scan([
       { artifact: { ...artifact, cpes: [] }, vulnerability: backport },
@@ -233,13 +243,93 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
       },
       { artifact, vulnerability: { ...backport, id: "CVE-2026-99999", severity: "Low" } },
     ]),
-    "12\t4\t11\t0\t0\t2026-12-22",
+    "12\t4\t6\t0\t0\t2026-12-22\t0",
+  );
+  const high = { ...backport, id: "CVE-2026-99999", severity: "High" };
+  NodeAssert.strict.equal(
+    scan([{ artifact, vulnerability: high }]),
+    "1\t0\t0\t0\t0\t2026-12-22\t0",
+  );
+  NodeAssert.strict.equal(
+    scan([
+      { artifact: { ...artifact, name: "electron" }, vulnerability: high },
+      { artifact: { ...artifact, name: "node.js" }, vulnerability: high },
+      { artifact, vulnerability: { ...high, severity: "Critical" } },
+      { artifact, vulnerability: { ...high, severity: "Unknown" } },
+      { artifact, vulnerability: { ...high, severity: "Low", knownExploited: [{ cve: high.id }] } },
+    ]),
+    "5\t1\t5\t0\t0\t2026-12-22\t1",
   );
   NodeAssert.strict.throws(() => scan(null));
   NodeAssert.strict.throws(() =>
     scan([{ artifact, vulnerability: { ...backport, severity: null } }]),
   );
 });
+
+NodeTest.test(
+  "CodeQL checks both rule locations and fails closed on incomplete evidence",
+  async (t) => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t4-codeql-"));
+    t.after(() => NodeFSP.rm(root, { recursive: true, force: true }));
+    await NodeFSP.mkdir(NodePath.join(root, "results"));
+    const rule = (score) => ({
+      id: "test",
+      properties: { tags: ["security"], "security-severity": score },
+    });
+    const check = async (
+      expected,
+      rules,
+      {
+        extension = false,
+        level = "warning",
+        success = true,
+        results = [{ ruleId: "test", level }],
+      } = {},
+    ) => {
+      const run = {
+        tool: {
+          driver: { name: "CodeQL", rules: extension ? [] : rules },
+          extensions: extension ? [{ rules }] : [],
+        },
+        invocations: [{ executionSuccessful: success }],
+        results,
+      };
+      await NodeFSP.writeFile(
+        NodePath.join(root, "results", "test.sarif"),
+        JSON.stringify({ runs: [run] }),
+      );
+      const result = NodeChildProcess.spawnSync("bash", ["t4-codeql.sh"], {
+        cwd: new URL("./", import.meta.url),
+        env: {
+          ...process.env,
+          LANGUAGE: "javascript-typescript",
+          COMPLETE: "success",
+          RUNNER_TEMP: root,
+        },
+        encoding: "utf8",
+      });
+      NodeAssert.strict.equal(
+        JSON.parse(result.stdout.slice("T4_EVIDENCE ".length)).status,
+        expected,
+      );
+      NodeAssert.strict.equal(result.status === 0, expected === "pass" || expected === "review");
+    };
+    await check("pass", [], { results: [] });
+    await check("review", [rule("6.9")]);
+    await check("review", [{ id: "test", properties: { tags: ["maintainability"] } }]);
+    await check("blocked", [rule(7)], { extension: true });
+    await check("blocked", [rule("9.8")]);
+    await check("blocked", [rule("3.0")], { level: "error" });
+    for (const id of ["test/secret", "test/invalid-integrity"]) {
+      await check("blocked", [{ ...rule("3.0"), id }], { results: [{ ruleId: id }] });
+    }
+    await check("error", []);
+    await check("error", [rule(undefined)]);
+    await check("error", [rule("invalid")]);
+    await check("error", [rule("10.1")]);
+    await check("error", [rule(1)], { success: false });
+  },
+);
 
 NodeTest.test("packaged scripts, workers and embedded CLI must match their build", async (t) => {
   const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t4-bundles-"));

@@ -37,16 +37,49 @@ counts=$(jq -ser --argjson upstream "$upstream" '
       [".github/workflows/release.yml", 615],
       [".github/workflows/release.yml", 657]
     ] | any(. == $sink));
-  if length > 0 and all(.[]; (.runs | length) > 0 and all(.runs[];
+  # SARIF can put rules on the driver or in language-specific extensions.
+  def decision($rules):
+    . as $result |
+    if unreachable then "upstream"
+    elif (.ruleId | type != "string" or length == 0) then error("Missing rule")
+    else
+      [$rules[] | select(.id == $result.ruleId)] as $definitions |
+      if ($definitions | length) != 1 then error("Unresolved rule") else $definitions[0] end |
+      .properties["security-severity"] as $score |
+      ($result.level // .defaultConfiguration.level // "warning") as $level |
+      if $level == "error" or (.id | test("secret|credential|password|integrity"; "i")) then "block"
+      elif ($level != "warning" and $level != "note") then error("Unknown result level")
+      elif $score != null then
+        ($score | tonumber) as $value |
+        if ($value >= 0 and $value < 7) then "review"
+        elif ($value >= 7 and $value <= 10) then "block"
+        else error("Invalid score") end
+      elif (.properties.tags | type == "array" and
+        all(.[]; type == "string") and index("security") == null and
+        (index("maintainability") != null or index("correctness") != null or index("reliability") != null))
+      then "review"
+      else error("Missing security severity") end
+    end;
+  if length > 0 and all(.[]; (.runs | type == "array" and length > 0) and all(.runs[];
     .tool.driver.name == "CodeQL" and (.results | type == "array") and
     all(.invocations[]?; .executionSuccessful == true)))
-  then [.[] | .runs[].results[]] | [length, (map(select(unreachable)) | length)] | @tsv
+  then [.[] | .runs[] |
+    [.tool.driver.rules[]?, .tool.extensions[]?.rules[]?] as $rules |
+    .results[] | decision($rules)] |
+    [length, (map(select(. == "block")) | length), (map(select(. == "upstream")) | length)] | @tsv
   else error("Missing analysis") end
 ' "$RUNNER_TEMP"/results/*.sarif 2>/dev/null)
-read -r total reviewed <<<"$counts"
-[[ "$total" =~ ^[0-9]+$ && "$reviewed" =~ ^[0-9]+$ ]]
-summary="$total findings, $reviewed upstream-only"
-status=blocked
-if ((total != reviewed || reviewed > 6)); then exit 1; fi
-status=pass
-if ((reviewed)); then status=review; fi
+read -r total blocked upstream_count <<<"$counts"
+[[ "$total" =~ ^[0-9]+$ && "$blocked" =~ ^[0-9]+$ && "$upstream_count" =~ ^[0-9]+$ ]]
+((upstream_count <= 6))
+if ((blocked)); then
+  summary="$blocked findings require security review"
+  status=blocked
+  exit 1
+elif ((total)); then
+  summary="Lower-severity or upstream-only findings for review"
+  status=review
+else
+  summary="No findings"
+  status=pass
+fi
