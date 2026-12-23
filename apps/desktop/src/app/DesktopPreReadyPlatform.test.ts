@@ -199,7 +199,7 @@ describe("DesktopPreReadyPlatform", () => {
     vi.stubEnv("VITE_DEV_SERVER_URL", "");
     getSwitchValueMock.mockReturnValue("");
     const execPath = process.execPath;
-    process.execPath = "/opt/T3 Code (Beta)/t3code";
+    process.execPath = "/opt/T4 Code (Beta)/t3code";
     readlinkSyncMock.mockReturnValue(process.execPath);
 
     return Effect.scoped(
@@ -211,7 +211,7 @@ describe("DesktopPreReadyPlatform", () => {
           ),
         );
         const entry = writeFileSyncMock.mock.calls.find(([path]) => path.endsWith(".desktop"))?.[1];
-        assert.include(String(entry), "Exec=/xdg/com.t3tools.T3Code/t3code %U");
+        assert.include(String(entry), "Exec=/xdg/io.github.dappwhisperer.T4Code/t3code %U");
       }),
     ).pipe(
       Effect.ensuring(
