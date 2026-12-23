@@ -187,17 +187,27 @@ export function draftProblemSection(
 
 const isServerName = Schema.is(McpServerName);
 const VARIABLE_NAME = /^[^\s=:]+$/;
-// The server expands `${NAME}`, `${NAME:-default}` and `${env:NAME}` when a session starts.
-const ENVIRONMENT_REFERENCE = /\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/g;
 
 /** Whether `url` is an http(s) URL once expanded. A leading reference can supply the scheme. */
 function isHttpUrl(url: string) {
-  if (url.search(ENVIRONMENT_REFERENCE) === 0) return true;
-  // A port needs digits, but a numeric last host label (`mcp.0`) is parsed as a bad IPv4.
-  const filled = url.replace(ENVIRONMENT_REFERENCE, (_, offset: number) =>
-    /:\d*$/.test(url.slice(0, offset)) ? "0" : "x",
-  );
-  return isWebUrl(filled);
+  // The server expands `${NAME}`, `${NAME:-default}` and `${env:NAME}` when a session starts.
+  const reference = /\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*(?:\}|:-)/g;
+  let cursor = 0;
+  let filled = "";
+  for (let match = reference.exec(url); match !== null; match = reference.exec(url)) {
+    if (match[0].endsWith(":-")) {
+      // Scan a default only once. Without a closing brace no later reference can close either.
+      const close = url.indexOf("}", reference.lastIndex);
+      if (close === -1) break;
+      reference.lastIndex = close + 1;
+    }
+    if (match.index === 0) return true;
+    const prefix = url.slice(cursor, match.index);
+    // A port needs digits, but a numeric last host label (`mcp.0`) is parsed as a bad IPv4.
+    filled += prefix + (/:\d*$/.test(prefix) ? "0" : "x");
+    cursor = reference.lastIndex;
+  }
+  return isWebUrl(filled + url.slice(cursor));
 }
 
 /** The first thing stopping a save, if any. `taken` holds the other servers' names. */

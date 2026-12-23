@@ -73,22 +73,30 @@ describe("MCP server form", () => {
     expect(draftProblem(draft, new Set())).toMatchObject({ field: "variable", reason: "value" });
   });
 
-  it("accepts a URL that comes from an environment variable", () => {
-    const draft = draftOf("tracker", {
-      type: "http",
-      url: "${MCP_URL:-https://tracker.example/mcp}",
-      headers: [],
-    });
+  it.each([
+    "${env:MCP_URL}",
+    "${MCP_URL:-https://tracker.example/mcp}",
+    "https://mcp.${MCP_DOMAIN}:${MCP_PORT}/mcp",
+    "https://mcp.1${MCP_DOMAIN}:8${MCP_PORT}/mcp",
+    "https://${env:HOST:-localhost}:8${PORT:-0}/mcp",
+    "https://tracker.example:${PORT:-}/mcp",
+  ])("accepts environment references in %s", (url) => {
+    const draft = draftOf("tracker", { type: "http", url, headers: [] });
     expect(draftProblem(draft, new Set())).toBeUndefined();
-    expect(
-      draftProblem({ ...draft, url: "https://mcp.${MCP_DOMAIN}:${MCP_PORT}/mcp" }, new Set()),
-    ).toBeUndefined();
-    expect(
-      draftProblem({ ...draft, url: "https://mcp.1${MCP_DOMAIN}:8${MCP_PORT}/mcp" }, new Set()),
-    ).toBeUndefined();
-    expect(
-      draftProblem({ ...draft, url: "tracker.example/mcp?token=${MCP_TOKEN}" }, new Set()),
-    ).toMatchObject({ field: "url", reason: "invalid" });
+  });
+
+  it("requires an HTTP URL unless a complete leading reference supplies the scheme", () => {
+    const draft = draftOf("tracker", saved.transport);
+    for (const url of [
+      "tracker.example/mcp?token=${MCP_TOKEN}",
+      "ftp://${HOST}/mcp",
+      "${URL:-".repeat(10_000),
+    ]) {
+      expect(draftProblem({ ...draft, url }, new Set())).toMatchObject({
+        field: "url",
+        reason: "invalid",
+      });
+    }
   });
 
   it("validates URLs in browsers without URL.canParse", () => {
