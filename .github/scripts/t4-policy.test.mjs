@@ -209,8 +209,8 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
     vulnerability,
   }));
   NodeAssert.strict.equal(scan(verified), "0\t0\t0\t3\t1\t2026-12-22\t0");
-  NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t1\t0\t0\t2026-12-22\t0");
-  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t1\t0\t0\t2026-12-22\t0");
+  NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t0\t0\t0\t2026-12-22\t0");
+  NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t0\t0\t0\t2026-12-22\t0");
   NodeAssert.strict.equal(
     scan([
       { artifact: { ...artifact, cpes: [] }, vulnerability: backport },
@@ -243,7 +243,7 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
       },
       { artifact, vulnerability: { ...backport, id: "CVE-2026-99999", severity: "Low" } },
     ]),
-    "12\t4\t6\t0\t0\t2026-12-22\t0",
+    "12\t4\t2\t0\t0\t2026-12-22\t0",
   );
   const high = { ...backport, id: "CVE-2026-99999", severity: "High" };
   NodeAssert.strict.equal(
@@ -255,10 +255,18 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
       { artifact: { ...artifact, name: "electron" }, vulnerability: high },
       { artifact: { ...artifact, name: "node.js" }, vulnerability: high },
       { artifact, vulnerability: { ...high, severity: "Critical" } },
+      {
+        artifact: { ...artifact, name: "electron" },
+        vulnerability: { ...high, severity: "Critical" },
+      },
+      {
+        artifact,
+        vulnerability: { ...high, severity: "Critical", knownExploited: [{ cve: high.id }] },
+      },
       { artifact, vulnerability: { ...high, severity: "Unknown" } },
       { artifact, vulnerability: { ...high, severity: "Low", knownExploited: [{ cve: high.id }] } },
     ]),
-    "5\t1\t5\t0\t0\t2026-12-22\t1",
+    "7\t2\t4\t0\t0\t2026-12-22\t1",
   );
   NodeAssert.strict.throws(() => scan(null));
   NodeAssert.strict.throws(() =>

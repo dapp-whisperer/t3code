@@ -116,12 +116,18 @@ case "$tool" in
     here=$(dirname "$0")
     counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
       --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
-    read -r count known blocked _fixed _mobile db critical <<<"$counts"
+    read -r count known blocked _fixed _mobile db unresolved <<<"$counts"
     summary="Electron $electron, Chromium $chrome, Node $node, DB $db"
-    if ((blocked)); then
+    if ((known || blocked || unresolved)); then
       tool=runtime
-      summary="$blocked runtime matches require applicability review ($critical critical, $known known exploited). $summary"
-      status=blocked
+      if ((unresolved)); then
+        summary="Electron applicability unverified for $unresolved Chrome advisory matches. $summary"
+        status=incomplete
+      fi
+      if ((known || blocked)); then
+        summary="$known known-exploited advisory matches, $blocked other blocking runtime matches. $summary"
+        status=blocked
+      fi
       exit 1
     fi
     if ((count)); then

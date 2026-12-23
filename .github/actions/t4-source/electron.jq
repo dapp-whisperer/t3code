@@ -65,13 +65,17 @@ select(all(.matches[];
   (.vulnerability.knownExploited | . == null or type == "array"))) |
 (.matches | group_by(disposition) | map({key: (.[0] | disposition), value: .}) | from_entries) as $groups |
 ($groups.review // []) |
-def blocks:
+# A critical Chrome rating sets the review priority. It does not establish
+# that the pinned Electron build is affected. Keep KEV independent of scope.
+def decision:
   (.vulnerability.severity | ascii_downcase) as $severity |
-  if (.vulnerability | exploited) then true
-  elif $severity == "low" or $severity == "negligible" then false
-  elif $severity == "medium" or $severity == "high" then (chromeProxy | not)
-  else true end;
-[length, (map(select(.vulnerability | exploited)) | length),
- (map(select(blocks)) | length),
+  if (.vulnerability | exploited) then "known"
+  elif $severity == "critical" and chromeProxy then "unresolved"
+  elif $severity == "low" or $severity == "negligible" then "review"
+  elif ($severity == "medium" or $severity == "high") and chromeProxy then "review"
+  else "block" end;
+map(decision) |
+[length, (map(select(. == "known")) | length),
+ (map(select(. == "block")) | length),
  ($groups.fixed | length), ($groups.mobile | length), $db,
- (map(select((.vulnerability.severity | ascii_downcase) == "critical")) | length)] | @tsv
+ (map(select(. == "unresolved")) | length)] | @tsv
