@@ -129,6 +129,8 @@ overrides:
   "@electron/universal@2": 3.0.6
   # Windows uses NSIS. Auto-installing the unused Squirrel peer pulls in glob 7 through temp.
   "app-builder-lib>electron-builder-squirrel-windows": "-"
+  domutils: 4.1.0
+  "hono@>=4 <4.13.26": 4.13.26
   "dompurify@>=3 <3.5.0": 3.5.2
   "css-what@>=6 <8.1.0": 8.1.0
   "glob@13": 14.0.7
@@ -282,6 +284,8 @@ packageExtensions:
       expo-image: "*"
 
 patchedDependencies:
+  # css-select 4–6 use domutils as their adapter and still call its isTag re-export.
+  domutils@4.1.0: patches/domutils@4.1.0.patch
   # Mobile's GB18030 TextDecoder polyfill imports these typings; their unused Node reference would
   # give the React Native program Node's globals.
   "@exodus/bytes@1.15.1": patches/@exodus__bytes@1.15.1.patch

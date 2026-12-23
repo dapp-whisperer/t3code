@@ -33,3 +33,15 @@ condition = "AND"
 paths = ['''(^|/)apps/(mobile|web)/src/i18n/translations/[a-zA-Z-]+\.json$''']
 regexTarget = "match"
 regexes = ['''^[^\r\n]+",\r?\n  "[a-zA-Z0-9]{16}"$''']
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Message IDs in two recorded Claude replay fixtures"
+condition = "AND"
+paths = [
+  '''(?:^|/)apps/server/testkit/fixtures/claude_(background_mcp_task|send_user_message)/claude_transcript\.ndjson$''',
+]
+regexTarget = "match"
+regexes = ['''^api_message_id":"msg_[a-zA-Z0-9]{24}"$''']

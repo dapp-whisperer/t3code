@@ -84,9 +84,17 @@ desktop="$root/app/apps/desktop/dist-electron"
 server="$root/app/apps/server/dist"
 if [[ "$PLATFORM" == win ]]; then server="$root/server/apps/server/dist"; fi
 inventory="$desktop/t4-inventory"
-if [[ "$LIVE" == true && ! -d "$inventory" ]]; then
+failed=0
+if [[ "$LIVE" == true && "$tag" == v4.0.1 && ! -e "$inventory" && ! -L "$inventory" ]]; then
   evidence bundles incomplete "Legacy installer has no module inventory. Checking notices and locks."
+  failed=1
+  # Both digest-verified v4.0.1 installers shipped the same notices.
+  notices="$server/client/third-party-licenses.json"
+  test "$(sha256sum "$notices" | cut -d' ' -f1)" = 8039f5d9ce5bdde143d0a7794203e5261a9c778e29451c300a73fafd9be2aec8
   echo '[]' >"$tmp/bundled.json"
+elif [[ ! -d "$inventory" || -L "$inventory" ]]; then
+  evidence bundles incomplete "Missing $PLATFORM module inventory"
+  exit 1
 else
   if [[ "$LIVE" != true ]]; then diff -qr apps/t4-inventory "$inventory" >/dev/null; fi
   node .github/scripts/t4-bundles.mjs "$inventory" "$desktop" "$server" >"$tmp/bundled.json"
@@ -101,7 +109,7 @@ else
   fi
   evidence bundles pass "Packaged $PLATFORM JavaScript matched the build inventory"
 fi
-bash "$GITHUB_ACTION_PATH/scan-notices.sh" "$server/client/third-party-licenses.json" "$tmp" bundled-npm
+bash "$GITHUB_ACTION_PATH/scan-notices.sh" "$server/client/third-party-licenses.json" "$tmp" bundled-npm || failed=1
 
 # Retain conservative lock coverage for native helpers and installed dependencies.
 files=(pnpm-lock.yaml native/resource-monitor/Cargo.lock)
@@ -129,3 +137,4 @@ if [[ "$blocked" != false ]]; then
   exit 1
 fi
 evidence grype review "$total non-blocking matches, DB $date"
+exit "$failed"
