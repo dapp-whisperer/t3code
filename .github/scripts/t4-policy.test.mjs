@@ -175,7 +175,12 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
     description:
       "Use after free in ANGLE in Google Chrome on on Android prior to 159.0.8154.58 allowed a remote attacker to execute code.",
   };
-  const scan = (matches, electron = "45.8.2", node = "24.24.0") =>
+  const scan = (
+    matches,
+    electron = "45.8.2",
+    node = "24.24.0",
+    targets = "../../t4-desktop-targets.json",
+  ) =>
     NodeChildProcess.execFileSync(
       "jq",
       [
@@ -189,6 +194,9 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
         "--arg",
         "node",
         node,
+        "--slurpfile",
+        "targets",
+        targets,
         "--slurpfile",
         "patches",
         "electron-45.8.2.json",
@@ -211,6 +219,38 @@ NodeTest.test("Electron patch evidence applies only to the reviewed runtime, CPE
   NodeAssert.strict.equal(scan(verified), "0\t0\t0\t3\t1\t2026-12-22\t0");
   NodeAssert.strict.equal(scan(verified, "45.8.3"), "4\t1\t0\t0\t0\t2026-12-22\t0");
   NodeAssert.strict.equal(scan(verified, "45.8.2", "24.25.0"), "4\t1\t0\t0\t0\t2026-12-22\t0");
+  const scoped = {
+    ...backport,
+    id: "CVE-2026-121077",
+    severity: "Critical",
+    urls: [
+      "https://chromereleases.googleblog.com/2026/11/stable-channel-update-for-desktop.html",
+      "https://issues.chromium.org/issues/570026368",
+    ],
+    description:
+      "Use after free in Mobile in Google Chrome prior to 157.0.8103.38 allowed an attacker to execute code.",
+  };
+  const excluded = [{ artifact, vulnerability: scoped }];
+  NodeAssert.strict.equal(scan(excluded), "0\t0\t0\t0\t1\t2026-12-22\t0");
+  NodeAssert.strict.equal(
+    scan(excluded, "45.8.2", "24.24.0", NodeOS.devNull),
+    "1\t0\t0\t0\t0\t2026-12-22\t1",
+  );
+  NodeAssert.strict.equal(
+    scan([
+      {
+        artifact,
+        vulnerability: { ...scoped, description: scoped.description + " Also affects Electron." },
+      },
+      {
+        artifact,
+        vulnerability: { ...scoped, description: scoped.description.replace("Mobile", "Network") },
+      },
+      { artifact, vulnerability: { ...scoped, knownExploited: [{ cve: scoped.id }] } },
+      { artifact, vulnerability: { ...scoped, urls: scoped.urls.slice(1) } },
+    ]),
+    "4\t1\t0\t0\t0\t2026-12-22\t3",
+  );
   NodeAssert.strict.equal(
     scan([
       { artifact: { ...artifact, cpes: [] }, vulnerability: backport },

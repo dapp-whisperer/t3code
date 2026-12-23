@@ -115,8 +115,9 @@ case "$tool" in
     grype "cpes:$dir/cpes" -o json >"$dir/report"
     here=$(dirname "$0")
     counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
+      --slurpfile targets .github/t4-desktop-targets.json \
       --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
-    read -r count known blocked _fixed _mobile db unresolved <<<"$counts"
+    read -r count known blocked _fixed _excluded db unresolved <<<"$counts"
     summary="Electron $electron, Chromium $chrome, Node $node, DB $db"
     if ((known || blocked || unresolved)); then
       tool=runtime
