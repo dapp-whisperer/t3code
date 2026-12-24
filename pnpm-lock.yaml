@@ -13921,6 +13921,10 @@ packages:
     resolution: {integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==}
     engines: {node: '>=18'}
 
+  plist@5.0.1:
+    resolution: {integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==}
+    engines: {node: '>=18'}
+
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
     engines: {node: '>=4.0.0'}
@@ -27675,6 +27679,11 @@ snapshots:
   playwright@1.64.1:
     dependencies:
       playwright-core: 1.64.1
+
+  plist@5.0.1:
+    dependencies:
+      '@xmldom/xmldom': 0.9.12
+      xmlbuilder: 15.1.1
 
   plist@5.0.1:
     dependencies:
