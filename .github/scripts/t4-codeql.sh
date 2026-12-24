@@ -22,7 +22,7 @@ then
   upstream=true
 fi
 
-counts=$(jq -ser --argjson upstream "$upstream" '
+counts=$(jq -ser --arg retain "${T4_RETAIN:-}" --argjson upstream "$upstream" '
   def location: .physicalLocation | [.artifactLocation.uri, .region.startLine];
   def unreachable:
     (.locations[0] | location) as $sink |
@@ -65,8 +65,16 @@ counts=$(jq -ser --argjson upstream "$upstream" '
     all(.invocations[]?; .executionSuccessful == true)))
   then [.[] | .runs[] |
     [.tool.driver.rules[]?, .tool.extensions[]?.rules[]?] as $rules |
-    .results[] | decision($rules)] |
-    [length, (map(select(. == "block")) | length), (map(select(. == "upstream")) | length)] | @tsv
+    .results[] | {status: decision($rules), rule: .ruleId, where: (.locations[0] | location)}] |
+    ([length, (map(select(.status == "block")) | length), (map(select(.status == "upstream")) | length)] | @tsv),
+    (if $retain == "true" then
+      {findings: [.[] | select(.status == "block") |
+        select(.rule | strings | test("^[a-zA-Z0-9_./-]{1,160}$")) |
+        {rule, file: (.where[0] | if type == "string" and
+          test("^[a-zA-Z0-9_.@+-][a-zA-Z0-9_./@+-]{0,511}$") and
+          (split("/") | index("..") == null) then . else null end),
+         line: (.where[1] | if type == "number" and . > 0 and floor == . then . else null end)}]} | @json
+     else empty end)
   else error("Missing analysis") end
 ' "$RUNNER_TEMP"/results/*.sarif 2>/dev/null)
 read -r total blocked upstream_count <<<"$counts"
@@ -75,6 +83,9 @@ read -r total blocked upstream_count <<<"$counts"
 if ((blocked)); then
   summary="$blocked findings require security review"
   status=blocked
+  if [[ "${T4_RETAIN:-}" == true ]]; then
+    tail -n +2 <<<"$counts" | bash "$(dirname "$0")/t4-seal.sh" "codeql-$LANGUAGE"
+  fi
   exit 1
 elif ((total)); then
   summary="Lower-severity or upstream-only findings for review"

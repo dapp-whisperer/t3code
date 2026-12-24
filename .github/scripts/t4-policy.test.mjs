@@ -331,6 +331,7 @@ NodeTest.test(
         extension = false,
         level = "warning",
         success = true,
+        retain = false,
         results = [{ ruleId: "test", level }],
       } = {},
     ) => {
@@ -352,6 +353,10 @@ NodeTest.test(
           ...process.env,
           LANGUAGE: "javascript-typescript",
           COMPLETE: "success",
+          T4_RETAIN: String(retain),
+          GITHUB_SHA: "a".repeat(40),
+          GITHUB_RUN_ID: "123",
+          GITHUB_RUN_ATTEMPT: "1",
           RUNNER_TEMP: root,
         },
         encoding: "utf8",
@@ -361,6 +366,7 @@ NodeTest.test(
         expected,
       );
       NodeAssert.strict.equal(result.status === 0, expected === "pass" || expected === "review");
+      NodeAssert.doesNotMatch(result.stdout + result.stderr, /private-rule|private-message/);
     };
     await check("pass", [], { results: [] });
     await check("review", [rule("6.9")]);
@@ -376,6 +382,17 @@ NodeTest.test(
     await check("error", [rule("invalid")]);
     await check("error", [rule("10.1")]);
     await check("error", [rule(1)], { success: false });
+    const sealed = NodePath.join(root, "t4-codeql-javascript-typescript.cms");
+    await NodeAssert.rejects(NodeFSP.stat(sealed), { code: "ENOENT" });
+    const id = "test/private-rule";
+    await check("blocked", [{ ...rule(8), id }], {
+      retain: true,
+      results: [{ ruleId: id, message: { text: "private-message" } }],
+    });
+    const ciphertext = await NodeFSP.readFile(sealed);
+    NodeAssert.ok(ciphertext.length > 0);
+    NodeAssert.strict.equal(ciphertext.includes(id), false);
+    NodeAssert.strict.equal(ciphertext.includes("private-message"), false);
   },
 );
 

@@ -114,7 +114,7 @@ case "$tool" in
     printf '%s\n' "cpe:/a:electronjs:electron:$electron" "cpe:/a:google:chrome:$chrome" "cpe:/a:nodejs:node.js:$node" >"$dir/cpes"
     grype "cpes:$dir/cpes" -o json >"$dir/report"
     here=$(dirname "$0")
-    counts=$(jq -ser --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
+    counts=$(jq -ser --arg retain "${T4_RETAIN:-}" --arg electron "$electron" --arg chrome "$chrome" --arg node "$node" \
       --slurpfile targets .github/t4-desktop-targets.json \
       --slurpfile patches "$here/electron-45.8.2.json" -f "$here/electron.jq" "$dir/report")
     read -r count known blocked _fixed _excluded db unresolved <<<"$counts"
@@ -128,6 +128,9 @@ case "$tool" in
       if ((known || blocked)); then
         summary="$known known-exploited advisory matches, $blocked other blocking runtime matches. $summary"
         status=blocked
+      fi
+      if [[ "${T4_RETAIN:-}" == true ]]; then
+        tail -n +2 <<<"$counts" | bash .github/scripts/t4-seal.sh runtime
       fi
       exit 1
     fi

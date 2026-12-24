@@ -95,8 +95,13 @@ def decision:
   elif $severity == "low" or $severity == "negligible" then "review"
   elif ($severity == "medium" or $severity == "high") and chromeProxy then "review"
   else "block" end;
-map(decision) |
-[length, (map(select(. == "known")) | length),
- (map(select(. == "block")) | length),
- ($groups.fixed | length), ($groups.excluded | length), $db,
- (map(select(. == "unresolved")) | length)] | @tsv
+map({status: decision, id: .vulnerability.id}) |
+([length, (map(select(.status == "known")) | length),
+  (map(select(.status == "block")) | length),
+  ($groups.fixed | length), ($groups.excluded | length), $db,
+  (map(select(.status == "unresolved")) | length)] | @tsv),
+(if $ARGS.named.retain == "true" then
+  {electron: $electron, chromium: $chrome, node: $node, database: $db,
+   advisories: [ .[] | select(.status != "review") |
+     select(.id | test("^CVE-[0-9]{4}-[0-9]{4,12}$")) ] | unique} | @json
+ else empty end)

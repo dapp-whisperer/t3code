@@ -52,6 +52,16 @@ jobs:
         with:
           install: "false"
       - uses: ./.github/actions/t4-source
+        env:
+          T4_RETAIN: ${{ github.event_name != 'pull_request' }}
+      - name: Retain encrypted runtime summary
+        if: failure() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: t4-runtime-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/t4-runtime.cms
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Record missing coverage
         if: failure()
         run: echo 'T4_EVIDENCE {"schema":1,"tool":"source","status":"blocked","summary":"Check setup and individual scans"}'
@@ -113,7 +123,16 @@ jobs:
         env:
           LANGUAGE: ${{ matrix.language }}
           COMPLETE: ${{ job.status }}
+          T4_RETAIN: ${{ github.event_name != 'pull_request' }}
         run: bash .github/scripts/t4-codeql.sh
+      - name: Retain encrypted CodeQL summary
+        if: failure() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: t4-codeql-${{ matrix.language }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/t4-codeql-${{ matrix.language }}.cms
+          if-no-files-found: ignore
+          retention-days: 7
 
   live:
     # Findings in a shipped version must not prevent building its replacement.
