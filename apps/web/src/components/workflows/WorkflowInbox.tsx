@@ -10,6 +10,7 @@ import {
   allWorkflowRunNodes,
   groupWorkflowRuns,
   listedWorkflowRuns,
+  workflowProjects,
   workflowResultLines,
   workflowRunInvolves,
   workflowRunLists,
@@ -18,6 +19,7 @@ import {
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type WorkflowRunReference,
@@ -40,6 +42,7 @@ import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { resolveShortcutCommand } from "../../keybindings";
 import { latinLetterKey } from "../../lib/surfaceShortcutKey";
@@ -66,6 +69,7 @@ import {
   WorkflowReferenceChip,
   WorkflowReferencePanel,
 } from "./WorkflowReferences";
+import { WorkflowProjectPicker } from "./WorkflowProjectPicker";
 import WorkflowThreadPane from "./WorkflowThreadPane";
 import {
   RelativeLabel,
@@ -256,6 +260,8 @@ export function WorkflowInbox({
     kind: null,
     sort: "oldest",
   });
+  // Null until one is picked or a run's project is taken as the default; empty is every project.
+  const [projectKeys, setProjectKeys] = useState<readonly string[] | null>(null);
   const [workflow, setWorkflow] = useState(EVERY_WORKFLOW);
   const [showSkipped, setShowSkipped] = useState(false);
   // The row itself, not its key: one closed elsewhere stays shown where it was.
@@ -304,7 +310,10 @@ export function WorkflowInbox({
   if (selectedRunId !== seenRunId) {
     setSeenRunId(selectedRunId);
     setNamed(selectedRunId);
-    if (selectedRunId !== null) setReading(true);
+    if (selectedRunId !== null) {
+      setReading(true);
+      setProjectKeys(null);
+    }
   }
   // A run the list leaves out is read on its own: the list holds only the newest runs. Picking it
   // after a link named it keeps it, though the pick lets go of the link.
@@ -314,11 +323,42 @@ export function WorkflowInbox({
   const unlisted = useEnvironmentQuery(
     lookUp ? serverEnvironment.workflowRun({ environmentId, input: { runId: wanted } }) : null,
   );
-  const snapshot =
+  const unfiltered =
     live.data === null ||
     (named !== null && lookUp && unlisted.data === null && unlisted.error === null)
       ? undefined
       : withWorkflowRun(live.data, unlisted.data);
+  const projects = unfiltered && workflowProjects(unfiltered);
+  const projectGroups = pickableProjectGroups(useSidebarProjectGroups()).filter((group) =>
+    group.memberProjectRefs.some((ref) => ref.environmentId === environmentId),
+  );
+  const projectGroupOf = (runId: string) => {
+    const projectId = projects?.byRun.get(runId)?.id;
+    return projectGroups.find((group) =>
+      group.memberProjectRefs.some(
+        (ref) => ref.environmentId === environmentId && ref.projectId === projectId,
+      ),
+    );
+  };
+  const linkedGroup = named === null ? undefined : projectGroupOf(named);
+  // Apply a link's default once, even if an older run had to load separately.
+  if (selectedRunId === seenRunId && projectKeys === null && linkedGroup)
+    setProjectKeys([linkedGroup.projectKey]);
+  const pickedKeys = projectKeys ?? (linkedGroup ? [linkedGroup.projectKey] : []);
+  const pickedGroups = projectGroups.filter((group) => pickedKeys.includes(group.projectKey));
+  const inProjects = (runId: string, groups = pickedGroups) => {
+    const owner = projectGroupOf(runId);
+    return groups.length === 0 || (owner !== undefined && groups.includes(owner));
+  };
+  const snapshot = projects?.filter(
+    new Set(
+      pickedGroups.flatMap((group) =>
+        group.memberProjectRefs
+          .filter((ref) => ref.environmentId === environmentId)
+          .map((ref) => ref.projectId),
+      ),
+    ),
+  );
   const allRuns = scope === "all";
   const open = snapshot === undefined ? [] : workflowInboxRows(snapshot);
   const openKeys = new Set(open.map((row) => row.key));
@@ -346,11 +386,14 @@ export function WorkflowInbox({
   const skipped = snapshot === undefined ? 0 : listedWorkflowRuns(snapshot.runs, false).skipped;
   const workflowNames = groups?.workflows.filter((section) => !section.neverRan) ?? [];
   const section = workflowNames.find((candidate) => candidate.name === workflow) ?? null;
-  const answeredRows = [...answered.values()].map((entry) => entry.row);
+  const answeredRows = [...answered.values()]
+    .map((entry) => entry.row)
+    .filter((row) => inProjects(row.runId));
   const closedElsewhere =
     !allRuns &&
     picked !== null &&
     picked.ask !== null &&
+    inProjects(picked.runId) &&
     picked.key === picked.ask.key &&
     !openKeys.has(picked.key) &&
     !answered.has(picked.key)
@@ -1058,7 +1101,8 @@ export function WorkflowInbox({
       }
     />
   );
-  if (snapshot !== undefined && snapshot.runs.length === 0 && snapshot.workflows.length === 0) {
+  // Every project's runs: one without any still needs the picker to leave it.
+  if (unfiltered?.runs.length === 0 && unfiltered.workflows.length === 0) {
     // A link to an item or a run still shows, saying why it cannot, rather than vanishing.
     if (viewer !== null) {
       return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{viewer}</div>;
@@ -1156,6 +1200,24 @@ export function WorkflowInbox({
                 <Kbd className="absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>
               ) : null}
             </div>
+            {projectGroups.length > 0 ? (
+              <WorkflowProjectPicker
+                groups={projectGroups}
+                selected={pickedGroups}
+                onClosed={() => backToListOnceApplied(false)}
+                onChange={(keys) => {
+                  filterApplied.current = true;
+                  setProjectKeys(keys);
+                  setNamed(null);
+                  setArmed(null);
+                  const next = projectGroups.filter((group) => keys.includes(group.projectKey));
+                  if (picked && !inProjects(picked.runId, next)) {
+                    setPicked(null);
+                    if (shownTab !== null) onCloseLinked();
+                  }
+                }}
+              />
+            ) : null}
             {allRuns ? (
               workflowNames.length > 1 ? (
                 <Select
@@ -1304,7 +1366,12 @@ export function WorkflowInbox({
                       }
                       pending={pending.get(askKey) ?? null}
                       failed={errors.has(askKey)}
-                      onPick={() => pick(row.key)}
+                      onPick={() => {
+                        const owner = projectGroupOf(row.runId);
+                        if (allRuns && projectKeys === null && owner)
+                          setProjectKeys([owner.projectKey]);
+                        pick(row.key);
+                      }}
                     />
                   );
                 }}
@@ -1316,7 +1383,9 @@ export function WorkflowInbox({
               {allRuns
                 ? `${gt`${plural({ count: queue.length }, { one: part`${{ count: queue.length }} run`, other: part`${{ count: queue.length }} runs` })}`} · ${gt`${{ count: waiting }} waiting on you`}`
                 : gt`${{ count: shownWaiting }} waiting`}
-              {answered.size === 0 ? null : ` · ${gt`${{ count: answered.size }} answered`}`}
+              {answeredRows.length === 0
+                ? null
+                : ` · ${gt`${{ count: answeredRows.length }} answered`}`}
             </span>
             {allRuns && skipped > 0 ? (
               <Button size="xs" variant="ghost" onClick={() => setShowSkipped(!showSkipped)}>
@@ -1342,7 +1411,7 @@ export function WorkflowInbox({
               <div className="flex-1" />
             ) : (
               <QueueClear
-                answered={answered.size}
+                answered={answeredRows.length}
                 hiddenWaiting={hiddenWaiting}
                 onShowAll={() => setFilter({ text: "", kind: null, sort: filter.sort })}
               />
@@ -1679,6 +1748,7 @@ function InboxPreview({
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground/80">{kindLabel}</span>
             <span>{run?.workflow}</span>
+            {run?.project && <bdi>{run.project.title}</bdi>}
             <span>
               <T>
                 asked{" "}

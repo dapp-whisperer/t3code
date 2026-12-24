@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   askedAgo,
   formatRelativeTimeSentence,
@@ -11,6 +11,7 @@ import {
   readWorkflowQuestion,
   workflowAnswer,
   workflowPausedBeat,
+  workflowProjectKey,
   workflowResultLines,
   workflowRunState,
   type WorkflowBeat,
@@ -22,7 +23,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { WorkflowQuestion } from "@t3tools/contracts/workflow";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 
@@ -330,6 +331,17 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
         </View>
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <WorkflowChip name={run.workflow} />
+          {run.project ? (
+            <Text
+              fontSize={12}
+              color={theme.muted}
+              numberOfLines={1}
+              iosRenderer="label"
+              layout={{ flexShrink: 1 }}
+            >
+              {run.project.title}
+            </Text>
+          ) : null}
           <Text
             fontSize={12}
             color={theme.muted}
@@ -474,6 +486,12 @@ export function WorkflowRunScreen() {
       : allWorkflowRunNodes(
           groupWorkflowRuns(snapshot.workflows, snapshot.runs, snapshot.questions),
         ).find((candidate) => candidate.run.runId === runId);
+  const setProject = useAtomSet(serverEnvironment.workflowProjectFilter);
+  const projectKey =
+    node && snapshot ? workflowProjectKey(environmentId, snapshot, runId) : undefined;
+  useEffect(() => {
+    if (projectKey !== undefined) setProject(projectKey);
+  }, [projectKey, setProject]);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       {snapshot === null ? (

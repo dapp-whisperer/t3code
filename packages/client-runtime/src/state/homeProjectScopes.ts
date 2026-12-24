@@ -207,6 +207,48 @@ export function sortHomeProjectScopes(input: {
   );
 }
 
+/** What the project filter of Home and Workflows lists, across every environment. */
+export function homeProjectFilterScopes(
+  input: {
+    readonly projects: ReadonlyArray<EnvironmentProject>;
+    readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+    readonly projectGroupingMode: SidebarProjectGroupingMode;
+  },
+  resolve: M = mSource,
+): ReadonlyArray<HomeProjectScope> {
+  return pickableProjectGroups(
+    sortHomeProjectScopes({
+      scopes: buildHomeProjectScopes({ ...input, environmentId: null }, resolve),
+      threads: input.threads,
+      pendingTasks: [],
+      projectSortOrder: "updated_at",
+    }),
+  );
+}
+
+/** Whether a filter lists the same choices, for atoms that recompute on each shell update. */
+export function sameHomeProjectFilterScopes(
+  previous: ReadonlyArray<HomeProjectScope>,
+  next: ReadonlyArray<HomeProjectScope>,
+) {
+  return (
+    previous.length === next.length &&
+    previous.every((scope, index) => {
+      const other = next[index]!;
+      return (
+        scope.key === other.key &&
+        scope.title === other.title &&
+        scope.projectRefs.length === other.projectRefs.length &&
+        scope.projectRefs.every(
+          (ref, member) =>
+            ref.environmentId === other.projectRefs[member]!.environmentId &&
+            ref.projectId === other.projectRefs[member]!.projectId,
+        )
+      );
+    })
+  );
+}
+
 /** Home's project order across every environment, in the shape `sortProjectsByGroupOrder` takes. */
 export function homeProjectGroupOrder(
   input: {

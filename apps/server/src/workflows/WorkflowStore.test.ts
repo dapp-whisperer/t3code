@@ -11,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 
+import { workflowProjectTables } from "../../testkit/WorkflowProjectTables.ts";
 import WorkflowsMigration from "../persistence/Migrations/110_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/113_WorkflowSkippedRuns.ts";
 import WorkflowRunIndexesMigration from "../persistence/Migrations/114_WorkflowRunIndexes.ts";
@@ -43,6 +44,7 @@ const withStore = <A, E>(
     const database = NodeSqliteClient.layer({ filename: path.join(directory, "state.sqlite") });
     const migrated = Layer.effectDiscard(
       Effect.andThen(WorkflowsMigration, WorkflowSkippedRunsMigration).pipe(
+        Effect.andThen(workflowProjectTables),
         Effect.andThen(WorkflowRunIndexesMigration),
         Effect.andThen(WorkflowRunTagsMigration),
         Effect.andThen(WorkflowMailSenderMigration),
@@ -64,6 +66,39 @@ const withStore = <A, E>(
       ),
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped);
+
+it.effect("matches project roots and ids, falling back only to local agent threads", () =>
+  withStore(
+    Effect.gen(function* () {
+      const store = yield* WorkflowStore.WorkflowStore;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO projection_projects VALUES ('a', 'Same', '/a', NULL), ('b', 'Same', '/b', NULL)`;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES ('thread', 'b')`;
+      for (const [runId, project] of [
+        ["root", "/a"],
+        ["id", "b"],
+        ["local", null],
+        ["linked", null],
+      ] as const) {
+        yield* store.runStarted({
+          runId,
+          workflow: "rpi",
+          version: 1,
+          engineTag: "rpi@1",
+          idempotencyKey: runId,
+          input: { project },
+        });
+        yield* store.stepStarted(runId, "agent", "agent");
+      }
+      yield* sql`UPDATE workflow_steps SET thread_id='thread', environment_id=CASE WHEN run_id='linked' THEN 'remote' END`;
+      const projects = yield* store.projects(["root", "id", "local", "linked"]);
+      assert.deepStrictEqual(projects.get("root"), { id: "a", title: "Same" });
+      assert.equal(projects.get("id")?.id, "b");
+      assert.equal(projects.get("local")?.id, "b");
+      assert.isFalse(projects.has("linked"));
+    }),
+  ),
+);
 
 it.effect("a run still waits while one of the things it started side by side is out", () =>
   withStore(

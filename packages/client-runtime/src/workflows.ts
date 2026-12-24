@@ -1,5 +1,7 @@
 import { mSource, msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { IssueRef } from "@t3tools/contracts/issue";
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import {
@@ -23,6 +25,8 @@ import { replaceCodeSpans } from "@t3tools/shared/markdownStreamBlocks";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 import { isWebUrl, parseUrl } from "@t3tools/shared/url";
+
+import { scopedProjectKey } from "./environment/scoped.ts";
 
 export interface WorkflowQuestionChoice {
   readonly value: string;
@@ -116,6 +120,76 @@ export function withWorkflowRun(
     runs: [...snapshot.runs, detail.run],
     questions: [...snapshot.questions, ...(detail.questions ?? [])],
   };
+}
+
+/** A child stays with the run that invoked it, including its questions. */
+export function workflowProjects(snapshot: WorkflowRunsSnapshot) {
+  const runs = new Map(snapshot.runs.map((run) => [run.runId, run]));
+  type Project = NonNullable<WorkflowRun["project"]>;
+  const byRun = new Map<string, Project>();
+  const families = new Map<string, WorkflowRun[]>();
+  // A wrapper workflow may leave the project to the child that does the work.
+  for (const run of snapshot.runs) {
+    let root = run;
+    while (root.parentRunId !== null) {
+      const parent = runs.get(root.parentRunId);
+      if (!parent) break;
+      root = parent;
+    }
+    const family = families.get(root.runId);
+    if (family) family.push(run);
+    else families.set(root.runId, [run]);
+  }
+  for (const [rootId, family] of families) {
+    const project = runs.get(rootId)?.project ?? family.find((run) => run.project)?.project;
+    if (!project) continue;
+    for (const member of family) byRun.set(member.runId, project);
+  }
+  return {
+    byRun,
+    /** The runs of any of these projects; none picked is every run. */
+    filter(projectIds: ReadonlySet<string>): WorkflowRunsSnapshot {
+      if (projectIds.size === 0) return snapshot;
+      const included = (runId: string) => projectIds.has(byRun.get(runId)?.id ?? "");
+      return {
+        ...snapshot,
+        runs: snapshot.runs.filter((run) => included(run.runId)),
+        questions: snapshot.questions.filter((question) => included(question.runId)),
+      };
+    },
+  };
+}
+
+export function workflowProjectKey(
+  environmentId: EnvironmentId,
+  snapshot: WorkflowRunsSnapshot,
+  runId: string,
+) {
+  const project = workflowProjects(snapshot).byRun.get(runId);
+  return project ? scopedProjectKey({ environmentId, projectId: project.id }) : null;
+}
+
+/** Each environment's runs, in the project a phone's list is filtered to. */
+export function workflowProjectSections<E extends { readonly environmentId: EnvironmentId }>(
+  sections: ReadonlyArray<{
+    readonly environment: E;
+    readonly snapshot: WorkflowRunsSnapshot | null;
+  }>,
+  scope: { readonly projectRefs: ReadonlyArray<ScopedProjectRef> } | null,
+) {
+  return sections.flatMap(({ environment, snapshot }) => {
+    if (snapshot === null) return [];
+    if (scope === null) return snapshot.runs.length > 0 ? [{ environment, snapshot }] : [];
+    const projectIds = new Set(
+      scope.projectRefs
+        .filter((ref) => ref.environmentId === environment.environmentId)
+        .map((ref) => ref.projectId),
+    );
+    // Kept without runs, so a project that has none says so.
+    return projectIds.size > 0
+      ? [{ environment, snapshot: workflowProjects(snapshot).filter(projectIds) }]
+      : [];
+  });
 }
 
 /** The runs `node` invoked: the detail reaches past the list's window, and the list's copies are live. */

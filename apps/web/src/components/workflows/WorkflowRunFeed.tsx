@@ -564,6 +564,12 @@ export function WorkflowRunFeed({
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <WorkflowChip name={run.workflow} />
             <span>{run.workflow}</span>
+            {run.project && (
+              <>
+                <span aria-hidden>·</span>
+                <bdi className="max-w-64 truncate">{run.project.title}</bdi>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span>
               <T>

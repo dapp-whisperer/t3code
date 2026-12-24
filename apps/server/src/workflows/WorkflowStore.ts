@@ -453,6 +453,9 @@ export class WorkflowStore extends Context.Service<
       ReadonlyMap<string, { readonly threadId: string; readonly environmentId: string | null }>
     >;
     readonly counts: Effect.Effect<WorkflowCounts>;
+    readonly projects: (
+      runIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, NonNullable<WorkflowRun["project"]>>>;
     /** Each run's progress, by run, for the runs a list holds. One query for all of them. */
     readonly progress: (
       runIds: ReadonlyArray<string>,
@@ -1594,6 +1597,35 @@ export const make = Effect.gen(function* () {
           { threadId: row.thread_id, environmentId: row.environment_id },
         ]),
       );
+    }),
+    projects: Effect.fn("WorkflowStore.projects")(function* (runIds) {
+      type Project = NonNullable<WorkflowRun["project"]>;
+      const projects = new Map<string, Project>();
+      if (runIds.length === 0) return projects;
+      // Match only registered projects. Never send workflow inputs or workspace paths to the list.
+      // Workflows without an explicit project use their first local agent's thread.
+      const rows = yield* sql<{ run_id: string; project_id: Project["id"]; title: string }>`
+        WITH requested AS MATERIALIZED (
+          SELECT run_id, COALESCE(
+            json_extract(input_json, '$.project'),
+            json_extract(input_json, '$.projectId'),
+            json_extract(subject_json, '$.address.projectId')
+          ) AS project
+          FROM workflow_runs WHERE run_id IN (SELECT value FROM json_each(${jsonText(runIds)}))
+        )
+        SELECT r.run_id, p.project_id, p.title FROM requested r
+        JOIN projection_projects p ON p.project_id = COALESCE(
+          (SELECT project_id FROM projection_projects
+            WHERE deleted_at IS NULL AND (project_id = r.project OR workspace_root = r.project)
+            LIMIT 1),
+          (SELECT t.project_id FROM workflow_steps s
+            JOIN orchestration_v2_projection_threads t ON t.thread_id = s.thread_id
+            WHERE s.run_id = r.run_id AND s.environment_id IS NULL AND s.thread_id IS NOT NULL
+            ORDER BY s.started_at, s.rowid LIMIT 1)
+        ) WHERE p.deleted_at IS NULL
+      `.pipe(Effect.orDie);
+      for (const row of rows) projects.set(row.run_id, { id: row.project_id, title: row.title });
+      return projects;
     }),
     progress: Effect.fn("WorkflowStore.progress")(function* (runIds) {
       if (runIds.length === 0) return new Map<string, WorkflowRunProgress>();

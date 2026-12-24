@@ -30,11 +30,7 @@ import * as DurableDeferred from "effect/workflow/DurableDeferred";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 import type { PullRequestListCursors } from "@t3tools/contracts/pullRequest";
 import { DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT } from "@t3tools/contracts/settings";
-import {
-  type WorkflowRunProgress,
-  type WorkflowRunsUpdate,
-  workflowQuestionKey,
-} from "@t3tools/contracts/workflow";
+import { type WorkflowRunsUpdate, workflowQuestionKey } from "@t3tools/contracts/workflow";
 
 import { checkOutput, rejectionText } from "../orchestration-v2/runOutput.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -1125,11 +1121,12 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       // Subscribed before the first look, so a change in between is not missed.
       const changes = yield* PubSub.subscribe(store.changes);
       const dirtyRuns = new Set<string>();
-      let progressByRun = new Map<string, WorkflowRunProgress | undefined>();
+      type RunInfo = Pick<WorkflowStore.WorkflowRun, "progress" | "project">;
+      let infoByRun = new Map<string, RunInfo>();
       const snapshot = Effect.gen(function* () {
         // The runs this watcher was last sent.
-        const sent = [...progressByRun.keys()];
-        for (const runId of dirtyRuns) progressByRun.delete(runId);
+        const sent = [...infoByRun.keys()];
+        for (const runId of dirtyRuns) infoByRun.delete(runId);
         dirtyRuns.clear();
         const newest = yield* store.runs(undefined, "preview");
         const listed = new Set(newest.map((row) => row.run_id));
@@ -1139,18 +1136,20 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         const kept = yield* store.waitingAmong(sent.filter((runId) => !listed.has(runId)));
         const whole = kept.length > WorkflowStore.WAITING_LISTED;
         const rows = whole ? newest : [...newest, ...kept];
-        const missing = rows
-          .filter((row) => !progressByRun.has(row.run_id))
-          .map((row) => row.run_id);
-        const fetched = missing.length > 0 ? yield* store.progress(missing) : undefined;
-        const next = new Map<string, WorkflowRunProgress | undefined>();
+        const missing = rows.filter((row) => !infoByRun.has(row.run_id)).map((row) => row.run_id);
+        const progress = yield* store.progress(missing);
+        const projects = yield* store.projects(missing);
+        const next = new Map<string, RunInfo>();
         const runs = rows.map((row) => {
-          const run = toRun(row);
-          const progress = progressByRun.get(row.run_id) ?? fetched?.get(row.run_id);
-          next.set(row.run_id, progress);
-          return progress === undefined ? run : { ...run, progress };
+          const id = row.run_id;
+          const info = infoByRun.get(id) ?? {
+            ...(progress.has(id) ? { progress: progress.get(id) } : {}),
+            ...(projects.has(id) ? { project: projects.get(id) } : {}),
+          };
+          next.set(id, info);
+          return { ...toRun(row), ...info };
         });
-        progressByRun = next;
+        infoByRun = next;
         const open = yield* questionsOf(yield* store.requestsOf(rows.map((row) => row.run_id)));
         const waiting = yield* store.waitingOnPerson;
         const asked = new Set(open.map((question) => question.runId));
@@ -1608,11 +1607,17 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       const row = yield* requireRun(runId);
       const steps = yield* store.steps(runId);
       const children = yield* store.children(runId, "all", "preview");
+      const projects = yield* store.projects([runId, ...children.map((child) => child.run_id)]);
+      const projectOf = (id: string) => (projects.has(id) ? { project: projects.get(id) } : {});
       return {
-        run: toRun(row),
+        run: { ...toRun(row), ...projectOf(row.run_id) },
         references: yield* store.references(runId),
         questions: yield* questionsOf(yield* store.requestsOf([runId])),
-        ...(children.length === 0 ? {} : { children: children.map(toRun) }),
+        ...(children.length === 0
+          ? {}
+          : {
+              children: children.map((child) => ({ ...toRun(child), ...projectOf(child.run_id) })),
+            }),
         steps: steps.map((step) => ({
           name: step.name,
           kind: step.kind,

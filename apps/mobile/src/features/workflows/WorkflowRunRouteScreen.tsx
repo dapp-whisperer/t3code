@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { askedAgo, workflowStartedAgo } from "@t3tools/client-runtime/relative-time";
 import {
   allWorkflowRunNodes,
@@ -6,6 +6,7 @@ import {
   readWorkflowQuestion,
   workflowAnswer,
   workflowPausedBeat,
+  workflowProjectKey,
   workflowResultLines,
   workflowRunState,
   type WorkflowBeat,
@@ -17,7 +18,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { WorkflowQuestion } from "@t3tools/contracts/workflow";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { T, Var, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -322,6 +323,11 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
         </View>
         <View className="flex-row items-center gap-2">
           <WorkflowChip name={run.workflow} />
+          {run.project ? (
+            <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+              {run.project.title}
+            </Text>
+          ) : null}
           <Text className="text-xs text-foreground-muted">
             <RelativeTime timestamp={run.startedAt} sentence={workflowStartedAgo(run.workflow)} />
           </Text>
@@ -425,10 +431,24 @@ export function WorkflowRunRouteScreen({ route }: StaticScreenProps<WorkflowRunP
     groups === null
       ? undefined
       : allWorkflowRunNodes(groups).find((candidate) => candidate.run.runId === runId);
+  const setProject = useAtomSet(serverEnvironment.workflowProjectFilter);
+  const projectKey =
+    node && snapshot ? workflowProjectKey(environmentId, snapshot, runId) : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sync the separate Workflows list with a run opened from a link or thread.
+  useEffect(() => {
+    if (projectKey !== undefined) setProject(projectKey);
+  }, [projectKey, setProject]);
   return (
     <View className="flex-1 bg-screen">
       <AppBar
         title={node?.run.workflow ?? gt({ context: "noun, page title for one workflow run" })`Run`}
+        actions={[
+          {
+            accessibilityLabel: gt({ context: "navigation tab, durable workflow runs" })`Workflows`,
+            icon: "point.3.connected.trianglepath.dotted",
+            onPress: () => navigation.dispatch(StackActions.popTo("Workflows")),
+          },
+        ]}
         onBack={() => {
           if (navigation.canGoBack()) navigation.goBack();
         }}

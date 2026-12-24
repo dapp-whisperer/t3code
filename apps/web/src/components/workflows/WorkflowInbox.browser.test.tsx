@@ -1,7 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   WorkflowRequestError,
   type WorkflowQuestion,
@@ -56,6 +56,7 @@ const state = vi.hoisted(() => ({
   unlisted: {} as Record<string, { run: unknown; questions: ReadonlyArray<unknown> }>,
   /** Set when reading a run on its own fails other than with the server's answer. */
   lookupError: null as string | null,
+  projectGroups: [] as ReadonlyArray<unknown>,
   commands: [] as Array<unknown>,
   fail: null as string | null,
   references: {} as Record<string, ReadonlyArray<unknown>>,
@@ -82,6 +83,10 @@ vi.mock(import("../../state/server"), async (original) => {
     },
   };
 });
+vi.mock(import("../../hooks/useSidebarProjectGroups"), async (original) => ({
+  ...(await original()),
+  useSidebarProjectGroups: () => state.projectGroups as never,
+}));
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((request: unknown) => {
@@ -196,6 +201,7 @@ const selectedRow = () => document.querySelector("[role=option][aria-selected=tr
 /** Fresh mock state for each test, before it sets its own. */
 function setup() {
   state.unlisted = {};
+  state.projectGroups = [];
   state.lookupError = null;
   state.commands = [];
   state.fail = null;
@@ -205,6 +211,69 @@ function setup() {
 }
 
 describe("WorkflowInbox", () => {
+  it("defaults an old run link to its project, then lets you switch or clear the filter", async () => {
+    setup();
+    await using _ = await desktop();
+    const alpha = { id: ProjectId.make("a"), title: "Alpha" };
+    const beta = { id: ProjectId.make("b"), title: "Beta" };
+    state.projectGroups = [alpha, beta, { id: ProjectId.make("c"), title: "Quiet" }].map(
+      ({ id, title }) => {
+        const project = { environmentId, id, title, workspaceRoot: `/${title}`, archivedAt: null };
+        return {
+          ...project,
+          projectKey: title,
+          displayName: title,
+          memberProjects: [{ ...project, environmentLabel: "Laptop" }],
+          memberProjectRefs: [{ environmentId, projectId: id }],
+          pinned: false,
+          archived: false,
+        };
+      },
+    );
+    state.snapshot = {
+      workflows: [],
+      runs: [
+        { ...run("a", "Design"), project: alpha },
+        { ...run("b", "Research"), project: beta },
+      ],
+      questions: [],
+    };
+    state.unlisted = { old: { run: { ...run("old", "Outline"), project: alpha }, questions: [] } };
+    await using screen = await render(
+      <WorkflowInbox
+        environmentId={environmentId}
+        scope="all"
+        selectedRunId="old"
+        runOpen={false}
+        onOpenRunDetail={vi.fn()}
+        onCloseRunDetail={vi.fn()}
+        onOpenRun={vi.fn()}
+        shownTab={null}
+        onOpenReference={vi.fn()}
+        onCloseLinked={vi.fn()}
+        onOpenThread={vi.fn()}
+        onOpenDefinitions={vi.fn()}
+      />,
+    );
+    await expect.element(screen.getByText("Run detail Outline")).toBeVisible();
+    const project = screen.getByRole("combobox", { name: /^Projects/ });
+    await expect.element(project).toHaveAccessibleName("Projects: Alpha");
+    await expect.element(screen.getByText("Design", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Research", { exact: true })).not.toBeInTheDocument();
+    await project.click();
+    await screen.getByRole("option", { name: "Beta" }).click();
+    await expect.element(screen.getByText("Run detail Research")).toBeVisible();
+    // The sidebar's own picker: it searches, and lists a project that has no runs yet.
+    await project.click();
+    await screen.getByRole("combobox", { name: "Search projects" }).fill("qui");
+    await screen.getByRole("option", { name: "Quiet" }).click();
+    await expect.element(screen.getByText("No run matches the filter.")).toBeVisible();
+    await project.click();
+    await screen.getByRole("option", { name: "All projects" }).click();
+    await expect.element(screen.getByText("Design", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Research", { exact: true })).toBeVisible();
+  });
+
   it("answers only on confirm, stays put on failure, advances on success, and ends clear", async () => {
     setup();
     await using _ = await desktop();

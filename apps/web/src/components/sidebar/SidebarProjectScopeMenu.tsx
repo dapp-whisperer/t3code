@@ -36,6 +36,7 @@ import {
   ComboboxSearchInput,
   ComboboxTrigger,
 } from "../ui/combobox";
+import { SelectButton } from "../ui/select";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
@@ -65,10 +66,15 @@ function ProjectScopeRowIcon(props: {
 }
 
 export interface SidebarProjectScopeMenuProps {
-  readonly triggerRef: RefObject<HTMLButtonElement | null>;
-  readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
-  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly onChangeEnvironmentFilter: (next: ReadonlySet<EnvironmentId>) => void;
+  readonly triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** The sidebar's icon button, or a toolbar field that names the picked projects. */
+  readonly trigger?: "icon" | "field";
+  /** Left out where the list belongs to one environment. */
+  readonly environmentFilter?: {
+    readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
+    readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
+    readonly onChange: (next: ReadonlySet<EnvironmentId>) => void;
+  };
   readonly scopeGroups: readonly SidebarProjectSnapshot[];
   readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
   readonly projectScopeKeys: readonly string[];
@@ -80,17 +86,17 @@ export interface SidebarProjectScopeMenuProps {
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
   readonly onOpenAddProject: () => void;
+  readonly onClosed?: () => void;
 }
 
 /**
- * Isolated sidebar project scope dropdown. Keeps transient open/search state and virtualized
+ * The project picker of the sidebar and of Workflows. Keeps transient open/search state and virtualized
  * list work out of `Sidebar` so opening or filtering never re-renders thread rows.
  */
 export function SidebarProjectScopeMenu({
   triggerRef,
-  environments,
-  excludedEnvironmentIds,
-  onChangeEnvironmentFilter,
+  trigger = "icon",
+  environmentFilter,
   scopeGroups,
   scopedProjectGroups,
   projectScopeKeys,
@@ -102,10 +108,12 @@ export function SidebarProjectScopeMenu({
   onToggleProjectScopeKey,
   onOpenProjectSettings,
   onOpenAddProject,
+  onClosed,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
+  const environments = environmentFilter?.environments ?? [];
   const selected = environments.filter(
-    (environment) => !excludedEnvironmentIds.has(environment.environmentId),
+    (environment) => !environmentFilter?.excludedEnvironmentIds.has(environment.environmentId),
   );
   const filtered = selected.length < environments.length;
   const showEnvironmentFilter = environments.length > 1 || filtered;
@@ -123,10 +131,9 @@ export function SidebarProjectScopeMenu({
             },
           )}`;
 
+  const projectNames = scopedProjectGroups.map((project) => project.displayName).join(", ");
   const projectLabel =
-    scopedProjectGroups.length > 0
-      ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
-      : gt`Projects`;
+    scopedProjectGroups.length > 0 ? gt`Projects: ${{ projects: projectNames }}` : gt`Projects`;
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
     query: "",
@@ -243,7 +250,9 @@ export function SidebarProjectScopeMenu({
         dispatchMenu({ type: "open-changed", open });
       }}
       onOpenChangeComplete={(open) => {
-        if (!open) setPopupMounted(false);
+        if (open) return;
+        setPopupMounted(false);
+        onClosed?.();
       }}
       onItemHighlighted={(key, eventDetails) => {
         combobox.onItemHighlighted(menuState.open, key, eventDetails);
@@ -269,56 +278,80 @@ export function SidebarProjectScopeMenu({
         commitKeySelection(key);
       }}
     >
-      <ComboboxTrigger
-        ref={triggerRef}
-        render={
-          <SidebarHeaderIconButton
-            label={
-              filtered
-                ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
-                : projectLabel
-            }
-          />
-        }
-      >
-        {scopedProjectGroups.length > 1 ? (
-          <span className="flex shrink-0">
-            {scopedProjectGroups.slice(0, 2).map((project, index) => (
-              <span
-                key={project.projectKey}
-                className={
-                  index === 0 ? "flex" : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
-                }
-              >
-                <ProjectFavicon
-                  project={project}
-                  fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
-                  className="size-3.5"
-                />
-              </span>
-            ))}
+      {trigger === "field" ? (
+        <ComboboxTrigger
+          ref={triggerRef}
+          aria-label={projectLabel}
+          render={<SelectButton size="sm" className="w-auto max-w-48" />}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            {scopedProjectGroups.length === 1 ? (
+              <ProjectFavicon
+                project={scopedProjectGroups[0]!}
+                fallbackProjects={groupIconFallbacks(
+                  scopedProjectGroups[0]!.memberProjects,
+                  scopedProjectGroups[0]!,
+                )}
+                className="size-4 shrink-0"
+              />
+            ) : null}
+            <span className="min-w-0 truncate" dir={textDirection(projectNames)}>
+              {projectNames || gt`All projects`}
+            </span>
           </span>
-        ) : scopedProjectGroups[0] ? (
-          <span className="flex shrink-0">
-            <ProjectFavicon
-              project={scopedProjectGroups[0]}
-              fallbackProjects={groupIconFallbacks(
-                scopedProjectGroups[0].memberProjects,
-                scopedProjectGroups[0],
-              )}
-              className="size-4"
+        </ComboboxTrigger>
+      ) : (
+        <ComboboxTrigger
+          ref={triggerRef}
+          render={
+            <SidebarHeaderIconButton
+              label={
+                filtered
+                  ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+                  : projectLabel
+              }
             />
-          </span>
-        ) : (
-          <ListFilterIcon className="size-4" />
-        )}
-        {filtered ? (
-          <span
-            aria-hidden
-            className="absolute top-1 right-1 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"
-          />
-        ) : null}
-      </ComboboxTrigger>
+          }
+        >
+          {scopedProjectGroups.length > 1 ? (
+            <span className="flex shrink-0">
+              {scopedProjectGroups.slice(0, 2).map((project, index) => (
+                <span
+                  key={project.projectKey}
+                  className={
+                    index === 0 ? "flex" : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
+                  }
+                >
+                  <ProjectFavicon
+                    project={project}
+                    fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                    className="size-3.5"
+                  />
+                </span>
+              ))}
+            </span>
+          ) : scopedProjectGroups[0] ? (
+            <span className="flex shrink-0">
+              <ProjectFavicon
+                project={scopedProjectGroups[0]}
+                fallbackProjects={groupIconFallbacks(
+                  scopedProjectGroups[0].memberProjects,
+                  scopedProjectGroups[0],
+                )}
+                className="size-4"
+              />
+            </span>
+          ) : (
+            <ListFilterIcon className="size-4" />
+          )}
+          {filtered ? (
+            <span
+              aria-hidden
+              className="absolute top-1 right-1 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"
+            />
+          ) : null}
+        </ComboboxTrigger>
+      )}
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}
       <ComboboxPopup
         maxHeight={showEnvironmentFilter ? "available" : "default"}
@@ -481,15 +514,15 @@ export function SidebarProjectScopeMenu({
             );
           }}
         />
-        {showEnvironmentFilter ? (
+        {environmentFilter && showEnvironmentFilter ? (
           <SidebarEnvironmentFilter
             label={environmentLabel}
             selectedCount={selected.length}
             environments={environments}
-            excludedEnvironmentIds={excludedEnvironmentIds}
+            excludedEnvironmentIds={environmentFilter.excludedEnvironmentIds}
             machineByEnvironmentId={environmentMachineById}
             primaryEnvironmentId={primaryEnvironmentId}
-            onChange={onChangeEnvironmentFilter}
+            onChange={environmentFilter.onChange}
           />
         ) : null}
       </ComboboxPopup>

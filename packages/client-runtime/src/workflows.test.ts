@@ -1,4 +1,4 @@
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import {
   applyWorkflowRunsUpdate,
@@ -19,6 +19,9 @@ import {
   workflowChip,
   workflowFlowFocus,
   workflowPausedBeat,
+  workflowProjects,
+  workflowProjectSections,
+  workflowProjectKey,
   workflowRunInvolves,
   workflowRunLists,
   workflowRunNow,
@@ -78,6 +81,41 @@ const question = (runId: string, request: unknown = { title: "Ship?" }): Workflo
   request: request as never,
   askedAt: at(1),
   thread: null,
+});
+
+it("scopes whole run families and their questions by project and environment, not workflow name", () => {
+  const project = { id: ProjectId.make("alpha"), title: "Same name" };
+  const other = { id: ProjectId.make("beta"), title: "Same name" };
+  const snapshot = {
+    workflows: [],
+    runs: [
+      run("child", { parentRunId: "a" }),
+      run("a", { project }),
+      run("b", { project: other }),
+      run("unknown"),
+    ],
+    questions: [question("child"), question("b")],
+  };
+  const projects = workflowProjects(snapshot);
+  expect(projects.byRun.get("child")).toEqual(project);
+  expect(projects.filter(new Set())).toBe(snapshot);
+  const environmentId = EnvironmentId.make("server");
+  const sections = ["server", "elsewhere"].map((id) => ({
+    environment: { environmentId: EnvironmentId.make(id) },
+    snapshot,
+  }));
+  expect(workflowProjectKey(environmentId, snapshot, "child")).toBe("server:alpha");
+  expect(workflowProjectSections(sections, null)).toEqual(sections);
+  const scoped = workflowProjectSections(sections, {
+    projectRefs: [{ environmentId, projectId: project.id }],
+  });
+  expect(scoped).toHaveLength(1);
+  expect(scoped[0]?.snapshot.runs.map((r) => r.runId)).toEqual(["child", "a"]);
+  expect(scoped[0]?.snapshot.questions.map((q) => q.runId)).toEqual(["child"]);
+  const withoutRuns = { environmentId, projectId: ProjectId.make("quiet") };
+  expect(workflowProjectSections(sections, { projectRefs: [withoutRuns] })).toMatchObject([
+    { snapshot: { runs: [] } },
+  ]);
 });
 
 describe("groupWorkflowRuns", () => {

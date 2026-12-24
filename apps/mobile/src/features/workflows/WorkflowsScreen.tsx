@@ -1,9 +1,11 @@
+import { findHomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import {
   defaultWorkflowListTab,
   groupWorkflowRuns,
   listedWorkflowRuns,
   workflowChip,
   workflowQuestionKinds,
+  workflowProjectSections,
   workflowRunAsksKind,
   workflowRunLists,
   workflowRunNow,
@@ -14,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/workflows";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { WorkflowRunsSnapshot } from "@t3tools/contracts/workflow";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useNavigation } from "@react-navigation/native";
@@ -24,6 +26,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RelativeTime } from "../../components/RelativeTime";
+import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Chip } from "../../components/ui/Chip";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -35,6 +38,8 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useProjectFilterScopes } from "../home/projects-in-sidebar-order";
+import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { useWorkflowSubjectOpener, workflowSubjectLine } from "./WorkflowSubject";
 
 const TABS = [
@@ -102,6 +107,7 @@ function RunRow(props: {
         <WorkflowChip name={run.workflow} />
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
           {run.workflow}
+          {run.project ? ` · ${run.project.title}` : ""}
         </Text>
         <Text className={cn("font-t3-medium text-xs", WORKFLOW_TONE_CLASS[state.tone])}>
           {state.word}
@@ -221,9 +227,25 @@ const needsYouSources = (snapshots: ReadonlyArray<WorkflowRunsSnapshot>) =>
     )["needs-you"],
   }));
 
+export function WorkflowsRouteScreen() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  return (
+    <View className="flex-1 bg-screen">
+      <AppBar
+        title={gt({ context: "navigation tab, durable workflow runs" })`Workflows`}
+        onBack={() => navigation.goBack()}
+      />
+      <WorkflowsScreen />
+    </View>
+  );
+}
+
 /** The Workflows tab: what waits on you first, in every environment this device is connected to. */
 export function WorkflowsScreen() {
   const { environments, isReady } = useEnvironments();
+  const [projectKey, setProjectKey] = useAtom(serverEnvironment.workflowProjectFilter);
+  const projectScopes = useProjectFilterScopes();
   const [tab, setTab] = useState<WorkflowListTab | null>(null);
   const insets = useSafeAreaInsets();
   const gt = useGT();
@@ -252,9 +274,17 @@ export function WorkflowsScreen() {
       error: result?._tag === "Failure" ? formatEnvironmentQueryError(result.cause, m) : null,
     };
   });
-  const withRuns = sections.flatMap(({ environment, snapshot }) =>
-    snapshot !== null && snapshot.runs.length > 0 ? [{ environment, snapshot }] : [],
+  const scopes = projectScopes.filter((scope) =>
+    scope.projectRefs.some((ref) =>
+      sections.some(
+        ({ environment, snapshot }) =>
+          snapshot !== null && environment.environmentId === ref.environmentId,
+      ),
+    ),
   );
+  const activeScope = findHomeProjectScope(scopes, projectKey);
+  const hasRuns = sections.some(({ snapshot }) => snapshot !== null && snapshot.runs.length > 0);
+  const withRuns = workflowProjectSections(sections, activeScope);
   const settled = sections.every(({ snapshot, error }) => snapshot !== null || error !== null);
   // Open on the most pressing list any environment has.
   const opening =
@@ -298,7 +328,7 @@ export function WorkflowsScreen() {
             ]
           : [],
       )}
-      {withRuns.length === 0 ? (
+      {!hasRuns ? (
         settled ? (
           <EmptyState
             variant="plain"
@@ -316,6 +346,32 @@ export function WorkflowsScreen() {
               role="tab"
             />
           </View>
+          {scopes.length === 0 ? null : (
+            <View className="flex-row px-5 pb-2">
+              <ListFilterMenu
+                label={activeScope?.title ?? gt`All projects`}
+                accessibilityLabel={gt`Filter by project`}
+                active={activeScope !== null}
+                actions={[
+                  {
+                    id: "all",
+                    title: gt`All projects`,
+                    state: activeScope === null ? "on" : "off",
+                  },
+                  ...scopes.map((scope) => ({
+                    id: JSON.stringify(scope.key),
+                    title: scope.title,
+                    state: scope === activeScope ? ("on" as const) : ("off" as const),
+                  })),
+                ]}
+                onSelect={(id) =>
+                  setProjectKey(
+                    scopes.find((scope) => JSON.stringify(scope.key) === id)?.key ?? null,
+                  )
+                }
+              />
+            </View>
+          )}
           {kinds.length === 0 ? null : (
             <ScrollView
               horizontal

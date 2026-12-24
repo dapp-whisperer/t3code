@@ -1749,6 +1749,8 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-task:webhook-delivery",
       tag: WS_METHODS.scheduledTasksGetWebhookDelivery,
     }),
+    // Mobile lists and run links are separate screens, sometimes in adjacent columns.
+    workflowProjectFilter: Atom.make<string | null>(null).pipe(Atom.keepAlive),
     workflowsLive,
     workflowsLiveAcross,
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {

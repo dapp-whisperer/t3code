@@ -1,10 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { findHomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import {
   defaultWorkflowListTab,
   groupWorkflowRuns,
   listedWorkflowRuns,
   workflowQuestionKinds,
+  workflowProjectSections,
   workflowRunAsksKind,
   workflowRunLists,
   workflowRunNow,
@@ -27,8 +29,10 @@ import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { forgeEnvironmentsAtom } from "../../state/forge.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
+import { projectFilterScopesFamily } from "../../state/projects.ts";
 import { serverEnvironment } from "../../state/server.ts";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { MenuChips } from "../../ui/MenuChips.tsx";
+import { filterGroup, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
@@ -132,6 +136,7 @@ function RunRow(props: {
             layout={{ flex: 1 }}
           >
             {run.workflow}
+            {run.project ? ` · ${run.project.title}` : ""}
           </Text>
           <Text fontSize={12} fontWeight="medium" color={workflowToneColor(theme, state.tone)}>
             {state.word}
@@ -275,6 +280,8 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
   const m = useMessages();
   const forgeTitle = useForgeListTitle("workflows");
   const environments = useAtomValue(forgeEnvironmentsAtom);
+  const [projectKey, setProjectKey] = useAtom(serverEnvironment.workflowProjectFilter);
+  const projectScopes = useAtomValue(projectFilterScopesFamily(m));
   const [tab, setTab] = useState<WorkflowListTab | null>(null);
   const live = useAtomValue(
     serverEnvironment.workflowsLiveAcross(
@@ -315,9 +322,17 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
       error: result?._tag === "Failure" ? workflowQueryError(result.cause, m) : null,
     };
   });
-  const withRuns = sections.flatMap(({ environment, snapshot }) =>
-    snapshot !== null && snapshot.runs.length > 0 ? [{ environment, snapshot }] : [],
+  const scopes = projectScopes.filter((scope) =>
+    scope.projectRefs.some((ref) =>
+      sections.some(
+        ({ environment, snapshot }) =>
+          snapshot !== null && environment.environmentId === ref.environmentId,
+      ),
+    ),
   );
+  const activeScope = findHomeProjectScope(scopes, projectKey);
+  const hasRuns = sections.some(({ snapshot }) => snapshot !== null && snapshot.runs.length > 0);
+  const withRuns = workflowProjectSections(sections, activeScope);
   const settled = sections.every(({ snapshot, error }) => snapshot !== null || error !== null);
   const opening =
     TAB_ORDER.find((candidate) =>
@@ -342,7 +357,7 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       {navBar}
-      {withRuns.length === 0 && settled ? (
+      {!hasRuns && settled ? (
         <ListMessage
           icon="point.3.connected.trianglepath.dotted"
           title={m(msg("No workflow runs yet"))}
@@ -369,7 +384,7 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
                 ]
               : [],
           )}
-          {withRuns.length > 0 ? (
+          {hasRuns ? (
             <>
               <View
                 key="tabs"
@@ -381,6 +396,23 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
                   onSelect={setTab}
                 />
               </View>
+              {scopes.length === 0 ? null : (
+                <MenuChips
+                  key="projects"
+                  inset={20}
+                  groups={[
+                    filterGroup(
+                      m(msg({ context: "filter menu heading" })`Project`),
+                      [
+                        { value: "all", label: m(msg("All projects")) },
+                        ...scopes.map((scope) => ({ value: scope.key, label: scope.title })),
+                      ],
+                      activeScope?.key ?? "all",
+                      (value) => setProjectKey(value === "all" ? null : value),
+                    ),
+                  ]}
+                />
+              )}
               {kinds.length === 0 ? null : (
                 <ScrollView
                   key="kinds"
