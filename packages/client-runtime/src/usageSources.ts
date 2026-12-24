@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSettings, UsageLimitSourceConfig } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import { trimEndChars } from "@t3tools/shared/String";
 import { parseUrl } from "@t3tools/shared/url";
 import { type M, mSource, msg } from "gt-i18n";
 
@@ -42,10 +43,11 @@ export function usageSourceId(
     ([, source]) => source.kind === kind && source.url === url,
   );
   if (saved) return UsageLimitSourceId.make(saved[0]);
-  const slug = (parseUrl(url)?.host ?? url)
+  const normalized = (parseUrl(url)?.host ?? url)
     .toLowerCase()
     .replace(/[^a-z0-9.-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+/, "");
+  const slug = trimEndChars(normalized, "-");
   // Settings merge by ID, so adding a different hub must not replace an existing entry.
   const base = `${kind}-${slug || "source"}`;
   let id = base;

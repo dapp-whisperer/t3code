@@ -143,34 +143,37 @@ describe("HtmlRenderDocument", () => {
     );
   });
 
-  it("cancels a clicked thread link so the frame does not navigate away from the report", async () => {
-    const html = injectHtmlRenderBootstrap(`<!doctype html><html><body>
-      <a href="t3-thread://v2/environment/thread">Open owner</a>
+  it.each(["t3-thread://v2/environment/thread", "javascript:void(0)"])(
+    "cancels a restricted link to %s so the frame stays on the report",
+    async (href) => {
+      const html = injectHtmlRenderBootstrap(`<!doctype html><html><body>
+      <a href="${href}">Open owner</a>
       <script>
         document.addEventListener("click", (event) => {
           parent.postMessage({ linkClick: true, cancelled: event.defaultPrevented }, "*");
         });
       </script>
     </body></html>`);
-    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
-    const reported = vi.fn();
-    const listener = new AbortController();
-    using _listener = { [Symbol.dispose]: () => listener.abort() };
-    window.addEventListener(
-      "message",
-      (event) => {
-        if (event.data?.linkClick) reported(event.data.cancelled);
-      },
-      { signal: listener.signal },
-    );
-    await using screen = await render(<HtmlRenderDocument src={src} title="Report" />);
+      const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+      const reported = vi.fn();
+      const listener = new AbortController();
+      using _listener = { [Symbol.dispose]: () => listener.abort() };
+      window.addEventListener(
+        "message",
+        (event) => {
+          if (event.data?.linkClick) reported(event.data.cancelled);
+        },
+        { signal: listener.signal },
+      );
+      await using screen = await render(<HtmlRenderDocument src={src} title="Report" />);
 
-    await page.frameLocator(screen.getByTitle("Report")).getByRole("link").click();
+      await page.frameLocator(screen.getByTitle("Report")).getByRole("link").click();
 
-    await vi.waitFor(() => expect(reported).toHaveBeenCalled());
-    expect(reported).toHaveBeenCalledWith(true);
-  });
+      await vi.waitFor(() => expect(reported).toHaveBeenCalled());
+      expect(reported).toHaveBeenCalledWith(true);
+    },
+  );
 
   it("forwards Ctrl+Shift+] typed as } on a Japanese keyboard", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");

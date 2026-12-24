@@ -57,13 +57,12 @@ function listenForLinks(inertLinks) {
       } catch {
         return;
       }
-      // A desktop frame shows an error page in place of the report for a scheme its policy blocks.
-      if (inertLinks && !/^(?:https?|blob|javascript):$/.test(url.protocol)) {
-        event.preventDefault();
+      if (url.protocol !== "https:" && url.protocol !== "http:") {
+        // Keep local blob links usable in restricted frames.
+        if (inertLinks && url.protocol !== "blob:") event.preventDefault();
         return;
       }
-      if (!/^https?:$/.test(url.protocol) || url.href.split("#")[0] === location.href.split("#")[0])
-        return;
+      if (url.href.split("#")[0] === location.href.split("#")[0]) return;
       if (window.parent === window) {
         link.setAttribute("target", "_blank");
         link.setAttribute("rel", "noopener");

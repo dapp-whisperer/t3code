@@ -246,6 +246,10 @@ describe("server state projection", () => {
       text: "Server update failed: Restart first.",
       moreInfoUrl: url,
     });
+    expect(splitMoreInfoLink(`Retry.  \nMore info: ${url}).  \n`)).toEqual({
+      text: "Retry.",
+      moreInfoUrl: url,
+    });
     expect(splitMoreInfoLink("Server update failed: Disk full.")).toEqual({
       text: "Server update failed: Disk full.",
       moreInfoUrl: null,

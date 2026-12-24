@@ -37,6 +37,7 @@ import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import { trimEndChars } from "@t3tools/shared/String";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -620,7 +621,7 @@ export function serverUpdateFailureText(
     : resolveMarkedText(state.i18nMessage, resolve);
 }
 
-const MORE_INFO_TRAILER_RE = /\s+More info:\s+(https:\/\/\S+)\s*$/;
+const MORE_INFO_TRAILER_RE = /\sMore info:\s+(https:\/\/\S+)$/;
 const T3_DOCS_ORIGIN = "https://github.com";
 const T3_DOCS_PATH_PREFIX = "/pingdotgg/t3code/blob/main/docs/";
 
@@ -631,9 +632,9 @@ export interface MoreInfoLinkParts {
 
 /** Splits a trailing `More info: https://...` T3 docs link from a server error string. */
 export function splitMoreInfoLink(message: string): MoreInfoLinkParts {
-  const match = MORE_INFO_TRAILER_RE.exec(message);
+  const match = MORE_INFO_TRAILER_RE.exec(message.trimEnd());
   if (match === null) return { text: message, moreInfoUrl: null };
-  const candidate = match[1]!.replace(/[.),;:!?]+$/, "");
+  const candidate = trimEndChars(match[1]!, ".),;:!?");
   try {
     const parsed = new URL(candidate);
     if (
@@ -645,7 +646,7 @@ export function splitMoreInfoLink(message: string): MoreInfoLinkParts {
       return { text: message, moreInfoUrl: null };
     }
     return {
-      text: message.slice(0, match.index),
+      text: message.slice(0, match.index).trimEnd(),
       moreInfoUrl: parsed.href,
     };
   } catch {
