@@ -1,18 +1,27 @@
 def exploited: (.knownExploited | length) > 0;
 
-# Each CVE starts with the Chromium issue and first fixed Chrome version.
+# Each CVE starts with the Chromium issue and Grype's reported fix version.
 # Backports then list commit pairs (component/local=upstream).
 # The left side is in Chromium 156.0.8078.159 or its DEPS pins
 # (patch/ refers to electron/electron@v45.8.2 patches/<component>/.patches).
 # The right side is in the fixed release. Compare original commits or Gerrit
 # Change-Ids as well as issue IDs. A Bug trailer alone is insufficient.
+# For CVE-2026-141691 and CVE-2026-141841 the M158 ANGLE fixes were reverted.
+# Compare against the M159 fixes pinned by Chrome 159.0.8154.58 instead.
 def mobile: . == "Android" or . == "iOS";
 
-# Scope rows name the source root, advisory subject and upstream fix commits.
+# Scope rows name the affected paths, advisory subject and upstream fix commits.
 # Check each changed implementation file against electron/electron@v45.8.2
 # BUILD.gn and chromium_src/BUILD.gn, then cross-check FILE records in all
 # three SHA256-verified symbols archives. Electron includes parts of chrome/browser.
-def scoped: . == "chrome/browser" or . == "remoting" or . == "ios" or . == "components/autofill/ios";
+# Electron links webapps_client, a separate GN target from the browser source
+# set that builds WebAppUrlLoader and the Chrome installer that uses it.
+# The vpython fix changes only the build environment's Brotli wheel pin.
+# None of the three prebuilt runtime archives ships that Python environment.
+def scoped:
+  . == "chrome/browser" or . == "remoting" or . == "ios" or . == "components/autofill/ios" or
+  . == "chrome/browser/web_applications + components/webapps/browser/web_contents" or
+  . == "vpython.toml + vpython.toml.uv.lock";
 
 def validEvidence:
   (.key | test("^CVE-[0-9]{4}-[0-9]{4,}$")) and
