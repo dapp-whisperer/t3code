@@ -41,4 +41,6 @@ b6f187afc2d53a38a57c2891539b55299d05b2ccee79e06024d929704ccb745b jwt desktop/res
 1fa6d572dfbc76bcdfb0f8ce4dca168f21e6071a71da49e98ecf3093ad845317 generic-api-key packages/provider-opencode/src/server/status.test.ts
 7f6138431e9d989ec632d5844228ecc04857b9aa0612d15d378fc47f9611f5fc generic-api-key packages/provider-opencode/src/server/status.test.ts
 8101c8405071f912578b2f29c6061768d1406158601c85083011b89b732e602f generic-api-key packages/provider-opencode/src/server/status.test.ts
+8fb91f97ba85195ca37f7ef4b12d98e23c90ec20e31744d9062b36d0264222e2 generic-api-key packages/provider-opencode/src/server/status.test.ts
 67f2552bee32c4cc02570fbd00aa1fcbd671639a0ea32753b4999f38e2bdf4fe generic-api-key packages/provider-pi/src/server/textGeneration.test.ts
+387a20961c128d8ef070744c87a56817ebeca1d0c597528b3d09982ae7b27541 generic-api-key patches/@cursor__sdk@1.7.0.patch
