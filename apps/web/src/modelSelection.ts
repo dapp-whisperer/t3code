@@ -78,6 +78,7 @@ export interface AppModelOption {
   isDefault?: boolean;
   isLegacy?: boolean;
   hidden?: boolean;
+  notice?: string;
   isUnavailable?: boolean;
 }
 
@@ -117,6 +118,7 @@ function toAppModelOption(
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
   if (model.hidden) option.hidden = true;
+  if (model.notice) option.notice = model.notice;
   return option;
 }
 
