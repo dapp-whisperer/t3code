@@ -8,6 +8,7 @@ import { Rolldown } from "vite-plus/pack";
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 import { bundleInventory } from "../../scripts/lib/bundle-inventory.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
 
 const repoEnv = loadRepoEnv();
 const desktopInventory = () => bundleInventory("desktop", process.env.T4_BUNDLE_INVENTORY);
@@ -151,6 +152,7 @@ export default defineConfig({
       define: publicConfigDefine,
       plugins: desktopInventory(),
       entry: [
+        "src/app/DesktopWaylandOutputWorker.ts",
         "src/backend/DesktopBackendRecoveryWorker.ts",
         "src/electron/WindowsForegroundFocusWorker.ts",
         "src/snapShot/GlobalShiftShortcutWorker.ts",
@@ -225,6 +227,7 @@ export default defineConfig({
     },
   ],
   test: {
+    ...testWorkerLimit(),
     // The Windows lane runs workspace suites concurrently; filesystem-heavy
     // desktop integration tests can exceed Vitest's 5 second default there.
     testTimeout: 15_000,

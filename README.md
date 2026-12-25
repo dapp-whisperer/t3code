@@ -16,6 +16,8 @@ The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t
 
 ## Upstream project information
 
+T3 Code works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+
 ### What you get
 
 - **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.

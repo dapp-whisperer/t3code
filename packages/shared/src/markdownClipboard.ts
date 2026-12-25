@@ -43,10 +43,16 @@ function isSkippedElement(element: Element, inTableCell = false): boolean {
 }
 
 function wrapInlineSegment(content: string, marker: string): string {
-  const core = content.trim();
-  if (!core) return content;
-  const start = content.length - content.trimStart().length;
-  return `${content.slice(0, start)}${marker}${core}${marker}${content.slice(start + core.length)}`;
+  // A break at either edge belongs outside the delimiters, just like whitespace.
+  const leading = /^(?:\s|<br>)*/.exec(content)![0];
+  let end = content.trimEnd().length;
+  while (end > leading.length && content.endsWith("<br>", end)) {
+    const before = content.slice(0, end - 4);
+    if (before.endsWith("\\") && ODD_BACKSLASH.test(before)) break;
+    end = before.trimEnd().length;
+  }
+  if (end <= leading.length) return content;
+  return `${leading}${marker}${content.slice(leading.length, end)}${marker}${content.slice(end)}`;
 }
 
 function wrapInlineMarker(content: string, marker: string): string {
@@ -824,7 +830,7 @@ function serializeNode(
 
   switch (element.tagName) {
     case "BR":
-      return "\n";
+      return inTableCell ? "<br>" : "\n";
     case "HR":
       return `${BLOCK_GUARD}---\n\n`;
     case "P":
