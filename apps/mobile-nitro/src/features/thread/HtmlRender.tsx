@@ -31,6 +31,7 @@ import { refreshAssetUrl, useAssetUrlState, useNewSession } from "../../state/as
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { useUnadjustedBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert } from "../../ui/uikit.ts";
@@ -77,6 +78,7 @@ function HtmlRenderFrame(props: {
   const colors = useTheme();
   const [selected, setSelected] = useState("");
   const { top } = useSafeArea("top");
+  const bottomInset = useUnadjustedBottomInset();
   const [citeTop, setCiteTop] = useState(8);
   const container = useRef<ViewRef>(null);
   const root = useRootContext();
@@ -111,7 +113,12 @@ function HtmlRenderFrame(props: {
       layout={
         props.nested
           ? { flex: 1 }
-          : { flex: 1, paddingLeft: FULL_SCREEN_GUTTER, paddingRight: FULL_SCREEN_GUTTER }
+          : {
+              flex: 1,
+              paddingLeft: FULL_SCREEN_GUTTER,
+              paddingRight: FULL_SCREEN_GUTTER,
+              paddingBottom: bottomInset,
+            }
       }
       style={props.nested ? undefined : { background: theme.variables["--background"] }}
     >

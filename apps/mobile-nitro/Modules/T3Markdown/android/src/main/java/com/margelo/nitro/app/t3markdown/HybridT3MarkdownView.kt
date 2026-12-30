@@ -1,7 +1,5 @@
 package com.margelo.nitro.app.t3markdown
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -48,8 +46,10 @@ import android.view.ViewGroup
 import android.text.StaticLayout
 import android.view.accessibility.AccessibilityNodeInfo
 import com.margelo.nitro.app.t3highlights.T3HighlightsNative
+import androidx.fragment.app.FragmentActivity
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.LayoutNode
 import com.margelo.nitro.renderer.NativeView
@@ -75,7 +75,7 @@ class HybridT3MarkdownView
 private constructor(
   private val container: MarkdownContainerView,
   override val nativeState: ViewState,
-) : HybridT3MarkdownViewSpec(), NativeView, ViewOperations by nativeState {
+) : HybridT3MarkdownViewSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
   private var dirty = false
   private var showsPlaceholder = false
   @Volatile private var pendingMath: RenderedDocument? = null
@@ -86,6 +86,12 @@ private constructor(
   private var onImagePressListener: Callback<(url: String) -> Unit>? = null
   private var onLayoutInvalidatedListener: Callback<() -> Unit>? = null
   private var onTaskListItemPressListener: Callback<(index: Double, checked: Boolean, text: String) -> Unit>? = null
+
+  // One per view, not per render, so an image still loading lists the view once however often it renders.
+  // It holds the view weakly: a slow download must not keep it alive.
+  private val onImageLoaded: () -> Unit = WeakReference(this).let { view ->
+    { mainHandler.post { view.get()?.onImageBitmapLoaded() } }
+  }
 
   override var markdown: String = ""
     set(value) {
@@ -263,9 +269,7 @@ private constructor(
           true
         }
         menu.add(style.copyLinkLabel).setOnMenuItemClickListener {
-          val clipboard =
-            anchor.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-          clipboard?.setPrimaryClip(ClipData.newPlainText(url, url))
+          copyWithHaptic(anchor, url, url)
           true
         }
       }
@@ -289,9 +293,7 @@ private constructor(
     val styleKey = styleJson
     val linksKey = linksJson
     val softBreaks = preserveSoftBreaks
-    val onImageLoaded: () -> Unit = {
-      mainHandler.post { selfRef.get()?.onImageBitmapLoaded() }
-    }
+    val onImageLoaded = this.onImageLoaded
     val rendered = renderCached(source, styleKey, linksKey, style, links, density, softBreaks, formulas, shownImages, onImageLoaded)
     val built = if (timed) System.nanoTime() else 0L
     pendingMath = rendered.takeIf { it.needsMath }
@@ -347,8 +349,24 @@ private constructor(
     onTaskListItemPressListener?.callAndForget(index.toDouble(), toggled.checked, toggled.text)
   }
 
+  private var shownFontScale = container.resources.configuration.fontScale
+
+  // The system text size changes by recreating the Activity, which keeps this view and its measured size.
+  override fun onActivityAttached(activity: FragmentActivity) {
+    val scale = container.resources.configuration.fontScale
+    if (scale == shownFontScale) return
+    shownFontScale = scale
+    if (markdown.isEmpty()) return
+    applyRenderedMarkdown(false)
+    nativeState.invalidateLayout()
+    onLayoutInvalidatedListener?.callAndForget()
+  }
+
+  override fun onActivityDetached() = Unit
+
   init {
     nativeState.bind(this)
+    AndroidHost.register(this)
     container.callbacks.onLinkClick = { url -> handleLinkPress(url) }
     container.callbacks.onLinkLongClick = { url, anchor, x, y -> showLinkMenu(url, anchor, x, y) }
     container.callbacks.onImageClick = { url -> onImagePressListener?.callAndForget(url) }
@@ -366,7 +384,7 @@ private constructor(
     private val imageBitmapCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
       override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
-    private val pendingImageWaiters = ConcurrentHashMap<String, MutableList<() -> Unit>>()
+    private val pendingImageWaiters = ConcurrentHashMap<String, MutableSet<() -> Unit>>()
     private val imageHttpClient = OkHttpClient()
     private val imageExecutor = Executors.newFixedThreadPool(3) { r ->
       Thread(r, "t3-md-image").apply { isDaemon = true }
@@ -394,6 +412,9 @@ private constructor(
       return HybridT3MarkdownView(container, ViewState(container, measure))
     }
 
+    // Formulas are drawn at the system text size.
+    private fun fontScaleBits(): Int = AndroidHost.context.resources.configuration.fontScale.toRawBits()
+
     private fun cacheKey(
       styleJson: String,
       linksJson: String,
@@ -402,7 +423,7 @@ private constructor(
       mathJson: String,
       markdown: String,
     ): String =
-      "${styleJson.hashCode()}:${linksJson.hashCode()}:${density.toRawBits()}:${if (softBreaks) 1 else 0}:${mathJson.hashCode()}:$markdown"
+      "${styleJson.hashCode()}:${linksJson.hashCode()}:${density.toRawBits()}:${fontScaleBits()}:${if (softBreaks) 1 else 0}:${mathJson.hashCode()}:$markdown"
 
     private val linkMenuCache = LruCache<String, Map<String, List<LinkMenuItem>>>(16)
 
@@ -649,7 +670,7 @@ private constructor(
           existing.add(onLoaded)
           shouldFetch = false
         } else {
-          pendingImageWaiters[url] = mutableListOf(onLoaded)
+          pendingImageWaiters[url] = mutableSetOf(onLoaded)
           shouldFetch = true
         }
       }
@@ -658,7 +679,7 @@ private constructor(
           val bmp = decodeImageFromUrl(url)
           if (bmp != null) imageBitmapCache.put(url, bmp)
           val waiters = synchronized(pendingImageWaiters) {
-            pendingImageWaiters.remove(url) ?: emptyList()
+            pendingImageWaiters.remove(url) ?: emptySet()
           }
           if (bmp != null) {
             for (cb in waiters) cb()

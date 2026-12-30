@@ -453,7 +453,7 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
   let reviewToken = REVIEW_TOKEN;
   while (text.includes(reviewToken)) reviewToken += reviewToken;
   const reviewTokenPattern = new RegExp(`${reviewToken}(\\d+)${reviewToken}`, "g");
-  const trailingReviewTokenPattern = new RegExp(`(?:\\s*${reviewToken}\\d+${reviewToken})+\\s*$`);
+  const trailingReviewTokenPattern = new RegExp(`(?:${reviewToken}\\d+${reviewToken}\\s*)+$`);
 
   let rest = replaceReviewBlocks(text, (whole, attributes, rawBody) => {
     const record = reviewRecord(attributes, rawBody, reviews.length + 1);
