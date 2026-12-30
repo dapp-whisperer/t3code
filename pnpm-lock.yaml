@@ -15568,8 +15568,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  ua-parser-js@0.7.41:
-    resolution: {integrity: sha512-O3oYyCMPYgNNHuO7Jjk3uacJWZF8loBgwrfd/5LE/HyZ3lUIOdniQ7DNXJcIgZbwioZxk0fLfI4EVnetdiX5jg==}
+  ua-parser-js@0.7.42:
+    resolution: {integrity: sha512-ul+kFKZWeI3tW5+h4OQdzAOtNh8U8da1AHgoh4BC7u0vPm8dA5RRm1+Wk6Rz0jLXme7E5xgYkJNtOQWj5+szrg==}
     hasBin: true
 
   ufo@1.6.4:
@@ -24635,7 +24635,7 @@ snapshots:
   expo-device@58.0.5(861052346dfdd1a6f487b21362f64eab):
     dependencies:
       expo: 58.0.26(21442c6c0c06fd7f99a2e39b76bd3d1b)
-      ua-parser-js: 0.7.41
+      ua-parser-js: 0.7.42
     transitivePeerDependencies:
       - '@babel/core'
       - '@expo/dom-webview'
@@ -29829,7 +29829,7 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  ua-parser-js@0.7.41: {}
+  ua-parser-js@0.7.42: {}
 
   ufo@1.6.4: {}
 
