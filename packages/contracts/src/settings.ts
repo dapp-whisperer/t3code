@@ -573,7 +573,7 @@ export const ClientSettingsSchema = Schema.Struct({
   glassOpacity: GlassOpacity.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_GLASS_OPACITY)),
   ),
-  wallpaperEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  wallpaperEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   wallpaperBrightness: WallpaperBrightness.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WALLPAPER_BRIGHTNESS)),
   ),
