@@ -24,11 +24,12 @@ const OPENCODE_NUMBERED_LINE = /^\s+Line \d+:/;
 const RIPGREP_NUMBERED_LINE = /^\d+:/;
 
 function inlineLineNumber(line: string) {
-  if (!/^\S/.test(line) || /[\r\n\u2028\u2029]/.test(line)) return undefined;
+  if (/[\r\n\u2028\u2029]/.test(line)) return undefined;
+  const firstNonSpace = line.search(/\S/);
   // A zero can be part of the path. Keep the closing colon available for the next number.
   let zero: RegExpExecArray | undefined;
   for (const match of line.matchAll(/:(\d+)(?=:)/g)) {
-    if (match.index === 0) continue;
+    if (match.index <= firstNonSpace) continue;
     if (Number(match[1]) > 0) return match;
     zero ??= match;
   }

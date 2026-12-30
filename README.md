@@ -6,7 +6,7 @@ T4 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).
 
 ## Custom features in this fork
 
-The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t3code) tracks [upstream main](https://github.com/pingdotgg/t3code/tree/main). The package manager and CLI instructions below refer to upstream builds. Use the desktop release above for these changes.
+The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t3code) tracks [upstream main](https://github.com/pingdotgg/t3code/tree/main). The installation instructions below refer to upstream builds. Use the desktop release above for these changes.
 
 - **Opt-in telemetry.** Product analytics and relay tracing default to off. Choose Minimal or Full in **Settings → General → Privacy & telemetry**, or set `T3CODE_TELEMETRY_ENABLED=true` to opt in on a host. `DO_NOT_TRACK=1` and managed policy can still disable them.
 - **Shared wallpaper.** Place a local JPEG at `apps/web/public/wallpaper.jpg` before building. The image stays out of Git. In **Settings → Appearance**, toggle the wallpaper or adjust its brightness and tint strength. The sidebar adds shading for readability, and the terminal shows the same image behind uncolored cells.
@@ -16,33 +16,15 @@ The `fork` branch of [dapp-whisperer/t3code](https://github.com/dapp-whisperer/t
 
 ## Upstream project information
 
-T3 Code works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 
-### What you get
-
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+Use your existing agent subscription or API key. T3 Code is free and open source.
 
 ## Install upstream T3 Code
 
 ### Desktop app
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
-
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
-
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. See [package managers, WSL and AppImage](./docs/user/install.md#desktop-app).
 
 ### Command line
 
@@ -66,26 +48,11 @@ Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-cl
 
 ### Sign in to an agent
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
-
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+On the machine with your code, choose **Set up** on the Welcome page or open [Settings → Providers](./docs/user/install.md#providers). Sign in to one agent, open a folder and start a [new thread](./docs/user/thread-sidebar.md).
 
 ## Documentation
 
-- [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
-- [Permission modes](./docs/user/permission-modes.md)
-- [Source control](./docs/user/source-control.md)
-- [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
-
-[All docs](./docs/README.md) has the full list.
+[All user guides](./docs/user/README.md#documentation-index) · [Permissions](./docs/user/permission-modes.md) · [Source control](./docs/user/source-control.md) · [Outside agents](./docs/user/outside-agents.md) · [FAQ](./docs/user/faq.md) · [Contributor docs](./docs/README.md#working-on-t3-code)
 
 ## Contributing
 
