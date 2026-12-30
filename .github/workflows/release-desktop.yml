@@ -36,10 +36,8 @@ on:
       AZURE_TRUSTED_SIGNING_PUBLISHER_NAME:
         required: false
     inputs:
-      t4_scan:
-        type: boolean
-        default: false
-      require_signing:
+      allow_unsigned:
+        description: Skip the signing requirement for builds that are published unsigned or not at all.
         type: boolean
         default: false
       label:
@@ -159,7 +157,7 @@ jobs:
       # Both the CLI archive and the desktop installer must be signed before publication.
       - name: Require signing for stable and nightly releases
         if: >-
-          (!inputs.t4_scan || inputs.require_signing) &&
+          !inputs.allow_unsigned &&
           (inputs.release_channel == 'stable' || inputs.release_channel == 'nightly') &&
           (inputs.platform == 'mac' || inputs.platform == 'win')
         shell: bash
@@ -525,7 +523,6 @@ jobs:
         if: inputs.cli_archive
         shell: bash
         env:
-          T4_BUNDLE_INVENTORY: ${{ inputs.t4_scan && format('{0}/t4-cli', runner.temp) || '' }}
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           T3CODE_TELEMETRY_CHANNEL: ${{ github.repository == 'pingdotgg/t3code' && inputs.release_channel || 'dev' }}
@@ -637,18 +634,6 @@ jobs:
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 
-      - if: inputs.t4_scan
-        uses: ./.github/actions/t4-gitleaks
-      - if: inputs.t4_scan
-        uses: ./.github/actions/t4-scanners
-      - name: Inspect the T4 CLI before artifact upload
-        if: inputs.t4_scan && inputs.cli_archive
-        shell: bash
-        env:
-          PLATFORM: ${{ inputs.platform }}
-          SYFT_CHECK_FOR_APP_UPDATE: "false"
-        run: bash .github/actions/t4-package/scan-cli.sh 2>"$RUNNER_TEMP/t4-cli.err"
-
       # macOS uploads its archive after "Await CLI notarization" instead.
       - name: Upload CLI archive
         if: inputs.cli_archive && inputs.platform != 'mac'
@@ -731,17 +716,6 @@ jobs:
           path: wsl-runtime
           github-token: ${{ github.token }}
 
-      - name: Include the verified inventory in the T4 app
-        if: inputs.t4_scan
-        shell: bash
-        env:
-          PLATFORM: ${{ inputs.platform }}
-        run: |
-          cp -R apps/t4-inventory apps/desktop/dist-electron/t4-inventory
-          if [[ "$PLATFORM" == win ]]; then
-            cp wsl-runtime/t4-wsl.json apps/desktop/dist-electron/
-          fi
-
       - name: Build desktop artifact
         id: build_desktop
         shell: bash
@@ -777,7 +751,7 @@ jobs:
             --skip-build
             --verbose
           )
-          if [[ -n "${{ inputs.verify_runner }}" || "${{ inputs.t4_scan }}" == true ]]; then
+          if [[ -n "${{ inputs.verify_runner }}" ]]; then
             args+=(--keep-stage)
           fi
 
@@ -834,18 +808,7 @@ jobs:
             echo "Signing disabled for ${{ inputs.platform }}."
           fi
 
-          if [[ "${{ inputs.require_signing }}" == true && " ${args[*]} " != *" --signed "* ]]; then
-            echo "::error::Signing is required for this release."
-            exit 1
-          fi
           vp run dist:desktop:artifact "${args[@]}"
-
-      - name: Inspect staged T4 desktop before verification and upload
-        if: inputs.t4_scan
-        uses: ./.github/actions/t4-package
-        with:
-          platform: ${{ inputs.platform }}
-          version: ${{ inputs.version }}
 
       # The CLI was submitted without waiting so Apple reviews it while the
       # desktop builds. Notarization does not change the archive bytes, but

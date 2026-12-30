@@ -1,1 +1,0 @@
-[{{range $i,$v := .}}{{if $i}},{{end}}[{{toJson .File}},{{toJson .RuleID}},"{{sha256sum .Match}}"]{{end}}]

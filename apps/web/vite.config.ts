@@ -14,7 +14,6 @@ import pdfjsPkg from "pdfjs-dist/package.json" with { type: "json" };
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
-import { webBundleInventory } from "../../scripts/lib/bundle-inventory.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit";
@@ -410,7 +409,6 @@ const configuredAllowedHosts = (process.env.T3CODE_DEV_ALLOWED_HOSTS ?? "")
 const allowedHosts = [".ts.net", ...configuredAllowedHosts];
 
 export default defineConfig(({ command, mode }) => {
-  const inventory = webBundleInventory(process.env.T4_BUNDLE_INVENTORY);
   // `vp dev` and `--built` dev pair this client with a server run from source, which reports the
   // manifest version. Only a production build is paired with a packed server.
   const configuredAppVersion =
@@ -443,7 +441,6 @@ export default defineConfig(({ command, mode }) => {
       desktopFrontendPlugin(),
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),
-      ...inventory.web,
       wholeCjkFontsOnlyPlugin(),
       builtDev
         ? undefined
@@ -577,10 +574,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    worker: {
-      format: "es",
-      plugins: () => [wholeCjkFontsOnlyPlugin(), ...inventory.worker()],
-    },
+    worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
     test: {
       ...testWorkerLimit(),
       projects: [
